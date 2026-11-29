@@ -270,7 +270,8 @@ export default function LiveWatchPage() {
 
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="flex flex-col gap-4 lg:col-span-2">
-            <LivePlayer status={live.status} playbackUrl={playbackUrl} />
+            <LivePlayer status={live.status} hlsUrl={playbackUrl} />
+
 
             {live.description && (
               <Card>
