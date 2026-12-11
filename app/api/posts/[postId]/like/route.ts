@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
+import { notifyUser } from "@/lib/push"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -63,15 +64,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       // Create notification for post author
       const post = await posts.findOne({ _id: postObjectId })
       if (post && !post.authorId.equals(userId)) {
-        const notifications = db.collection("notifications")
-        await notifications.insertOne({
+        await notifyUser(db, {
           userId: post.authorId,
           fromUserId: userId,
           type: "like",
           message: `${user.name} curtiu seu post`,
           postId: postObjectId,
-          read: false,
-          createdAt: new Date(),
         })
       }
     }

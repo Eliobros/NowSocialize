@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
+import { notifyUser } from "@/lib/push"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -33,7 +34,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const client = await clientPromise
     const db = client.db("socializenow")
     const posts = db.collection("posts")
-    const notifications = db.collection("notifications")
     const users = db.collection("users")
 
     // Check original post exists
@@ -75,14 +75,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     // Notify original post author (if not self)
     if (originalPost.authorId.toString() !== user.userId) {
-      await notifications.insertOne({
+      await notifyUser(db, {
         userId: originalPost.authorId,
         fromUserId: new ObjectId(user.userId),
         type: "share",
         message: `${currentUser.name} compartilhou seu post`,
         postId: new ObjectId(postId),
-        read: false,
-        createdAt: new Date(),
       })
     }
 

@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
+import { notifyUser } from "@/lib/push"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -40,7 +41,6 @@ export async function POST(request: NextRequest) {
     const db = client.db("socializenow")
     const follows = db.collection("follows")
     const users = db.collection("users")
-    const notifications = db.collection("notifications")
 
     // Check if already following
     const existingFollow = await follows.findOne({
@@ -63,14 +63,13 @@ export async function POST(request: NextRequest) {
     await users.updateOne({ _id: new ObjectId(userId) }, { $inc: { followers: 1 } })
     await users.updateOne({ _id: new ObjectId(user.userId) }, { $inc: { following: 1 } })
 
-    // Create notification
-    await notifications.insertOne({
+    // Create notification (in-app + push)
+    await notifyUser(db, {
       userId: new ObjectId(userId),
       fromUserId: new ObjectId(user.userId),
       type: "follow",
       message: `${user.name} começou a seguir você`,
-      read: false,
-      createdAt: new Date(),
+      targetUrl: `/profile/${user.userId}`,
     })
 
     return NextResponse.json({ message: "Usuário seguido com sucesso" })

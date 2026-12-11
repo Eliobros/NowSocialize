@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
+import { notifyUser } from "@/lib/push"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -100,7 +101,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const db = client.db("socializenow")
     const comments = db.collection("comments")
     const posts = db.collection("posts")
-    const notifications = db.collection("notifications")
     const users = db.collection("users")
 
     // Verificar se o post existe
@@ -134,14 +134,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     // Criar notificação para o autor do post (se não for o próprio usuário)
     if (post.authorId.toString() !== user.userId) {
-      await notifications.insertOne({
+      await notifyUser(db, {
         userId: post.authorId,
         fromUserId: new ObjectId(user.userId),
         type: "comment",
         message: `${currentUser.name} comentou no seu post`,
         postId: new ObjectId(postId),
-        read: false,
-        createdAt: new Date(),
       })
     }
 
@@ -152,15 +150,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const mentionedUsername = match[1]
       const mentionedUser = await users.findOne({ username: mentionedUsername })
       if (mentionedUser && mentionedUser._id.toString() !== user.userId) {
-        await notifications.insertOne({
+        await notifyUser(db, {
           userId: mentionedUser._id,
           fromUserId: new ObjectId(user.userId),
           type: "mention",
           message: `${currentUser.name} mencionou você em um comentário`,
           postId: new ObjectId(postId),
           targetUrl: `/post/${postId}`,
-          read: false,
-          createdAt: new Date(),
         })
       }
     }
@@ -169,15 +165,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (parentCommentId && ObjectId.isValid(parentCommentId)) {
       const parentComment = await comments.findOne({ _id: new ObjectId(parentCommentId) })
       if (parentComment && parentComment.authorId.toString() !== user.userId) {
-        await notifications.insertOne({
+        await notifyUser(db, {
           userId: parentComment.authorId,
           fromUserId: new ObjectId(user.userId),
           type: "comment",
           message: `${currentUser.name} respondeu ao seu comentário`,
           postId: new ObjectId(postId),
           targetUrl: `/post/${postId}`,
-          read: false,
-          createdAt: new Date(),
         })
       }
     }
