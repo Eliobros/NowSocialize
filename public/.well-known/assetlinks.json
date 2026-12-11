@@ -1,0 +1,9 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.eliobrostech.socializenow",
+        "sha256_cert_fingerprints": ["19:5D:55:12:7E:1F:DC:D4:0C:3E:E3:AF:CB:96:DB:F3:BE:49:34:45:BD:D0:63:C4:18:6D:83:19:FA:A8:E0:0F"]
+      }
+    }]
+
