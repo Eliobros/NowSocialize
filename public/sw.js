@@ -1,8 +1,15 @@
 /* SocializeNow service worker - PWA */
-const CACHE_NAME = "socializenow-v1";
+const CACHE_NAME = "socializenow-v2";
+const OFFLINE_URL = "/offline.html";
+const PRECACHE = [OFFLINE_URL, "/icons/icon-192x192.png"];
 
 self.addEventListener("install", (event) => {
-  self.skipWaiting();
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", (event) => {
@@ -18,14 +25,24 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Necessário para o PWABuilder validar: o SW precisa interceptar fetch.
-// Estratégia network-first com fallback para cache (não quebra conteúdo dinâmico).
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Navegação: tenta a rede, cai para a página offline sem internet
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request).catch(() => caches.match(OFFLINE_URL))
+    );
+    return;
+  }
+
+  // Não cacheia respostas de API (dados dinâmicos)
+  if (url.pathname.startsWith("/api/")) return;
+
+  // Assets: network-first com fallback para cache
   event.respondWith(
     fetch(request)
       .then((response) => {

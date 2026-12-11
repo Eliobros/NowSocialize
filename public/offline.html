@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#2563eb" />
+  <title>Sem conexão - SocializeNow</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #eff6ff 0%, #e0e7ff 100%);
+      color: #1f2937;
+      padding: 24px;
+      text-align: center;
+    }
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      padding: 40px 32px;
+      max-width: 420px;
+      width: 100%;
+      box-shadow: 0 10px 30px rgba(37, 99, 235, 0.15);
+    }
+    .card img { width: 72px; height: 72px; border-radius: 16px; margin-bottom: 16px; }
+    .card h1 { font-size: 22px; margin-bottom: 8px; }
+    .card h1 span { color: #2563eb; }
+    .card p { font-size: 15px; color: #6b7280; margin-bottom: 24px; line-height: 1.5; }
+    .card button {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 32px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .card button:hover { background: #1d4ed8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img src="/icons/icon-192x192.png" alt="SocializeNow" />
+    <h1>Socialize<span>Now</span></h1>
+    <p>Você está sem conexão com a internet. Verifique sua rede e tente novamente.</p>
+    <button onclick="window.location.reload()">Tentar novamente</button>
+  </div>
+</body>
+</html>
