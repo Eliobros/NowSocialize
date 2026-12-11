@@ -270,6 +270,17 @@ export default function RegisterPage() {
                 Fazer login
               </Link>
             </p>
+            <p className="text-xs text-gray-500 mt-3">
+              Ao criar sua conta, você concorda com os{" "}
+              <Link href="/terms" className="text-blue-600 hover:underline">
+                Termos de Uso
+              </Link>{" "}
+              e a{" "}
+              <Link href="/privacy" className="text-blue-600 hover:underline">
+                Política de Privacidade
+              </Link>
+              .
+            </p>
           </div>
         </CardContent>
       </Card>

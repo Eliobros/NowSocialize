@@ -109,6 +109,15 @@ export default function LoginPage() {
                 Criar conta
               </Link>
             </p>
+            <p className="text-xs text-gray-500 mt-3">
+              <Link href="/terms" className="hover:underline">
+                Termos de Uso
+              </Link>
+              {" · "}
+              <Link href="/privacy" className="hover:underline">
+                Privacidade
+              </Link>
+            </p>
           </div>
         </CardContent>
       </Card>
