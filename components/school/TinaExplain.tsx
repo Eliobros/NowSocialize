@@ -9,6 +9,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Loader2, Send, Sparkles } from "lucide-react"
 import { explainNote } from "./api"
+import { dedupeReviewWarning, renderMarkdown } from "./markdown"
 import { NoteStatusBadge } from "./NoteStatusBadge"
 import type { SchoolNote } from "./types"
 
@@ -93,13 +94,13 @@ export function TinaExplain({ open, onOpenChange, note, currentUserName }: TinaE
                   </Avatar>
                 )}
                 <div
-                  className={`max-w-[85%] px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[85%] px-3 py-2 text-sm leading-relaxed ${
                     m.role === "user"
-                      ? "bg-primary text-primary-foreground rounded-2xl rounded-br-md"
+                      ? "bg-primary text-primary-foreground rounded-2xl rounded-br-md whitespace-pre-wrap"
                       : "bg-muted text-foreground rounded-2xl rounded-bl-md"
                   }`}
                 >
-                  {m.text}
+                  {m.role === "tina" ? renderMarkdown(dedupeReviewWarning(m.text)) : m.text}
                 </div>
               </div>
             ))}

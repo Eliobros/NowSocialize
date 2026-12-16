@@ -10,13 +10,6 @@ import { Card, CardContent } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
   BadgeCheck,
   BookOpen,
   Camera,
@@ -33,6 +26,7 @@ import {
   X,
 } from "lucide-react"
 import { fetchNote, fetchNotes, validateNote } from "./api"
+import { SubjectSelect } from "./SubjectSelect"
 import { NoteEditor } from "./NoteEditor"
 import { TinaExplain } from "./TinaExplain"
 import { NoteStatusBadge } from "./NoteStatusBadge"
@@ -197,19 +191,14 @@ export function SchoolNotesTab({
             className="pl-9"
           />
         </div>
-        <Select value={disciplina} onValueChange={setDisciplina}>
-          <SelectTrigger className="w-[130px]">
-            <SelectValue placeholder="Disciplina" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas</SelectItem>
-            {disciplinas.map((d) => (
-              <SelectItem key={d} value={d}>
-                {d}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="w-[150px] flex-shrink-0">
+          <SubjectSelect
+            value={disciplina}
+            onChange={setDisciplina}
+            includeAll
+            extraOptions={disciplinas}
+          />
+        </div>
         {isEscrivao && (
           <Button
             size="icon"

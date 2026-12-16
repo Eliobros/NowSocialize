@@ -1,0 +1,107 @@
+// components/school/markdown.tsx - Markdown enxuto das respostas da Tina
+// (títulos, listas, negrito — sem dependência externa)
+import { Fragment, type ReactNode } from "react"
+
+// Mantém só o 1º aviso "aguarda revisão" (o do servidor) e corta repetições
+export function dedupeReviewWarning(text: string): string {
+  const sentences = text.match(/[^.!?\n]+[.!?\n]*/g)
+  if (!sentences) return text
+  let kept = false
+  return sentences
+    .filter((s) => {
+      if (/aguarda\s+revis/i.test(s)) {
+        if (kept) return false
+        kept = true
+      }
+      return true
+    })
+    .join("")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+}
+
+function renderInline(text: string, key: string): ReactNode {
+  const parts = text.split(/(\*\*[^*]+?\*\*)/g)
+  if (parts.length === 1) return text
+  return parts.map((p, i) =>
+    p.startsWith("**") && p.endsWith("**") && p.length > 4 ? (
+      <strong key={`${key}-${i}`}>{p.slice(2, -2)}</strong>
+    ) : (
+      <Fragment key={`${key}-${i}`}>{p}</Fragment>
+    )
+  )
+}
+
+export function renderMarkdown(text: string): ReactNode[] {
+  const lines = text.split("\n")
+  const nodes: ReactNode[] = []
+  let i = 0
+  let k = 0
+
+  while (i < lines.length) {
+    const t = lines[i].trim()
+    if (!t) {
+      i++
+      continue
+    }
+
+    // ### / ## títulos
+    const heading = t.match(/^#{1,3}\s+(.*)/)
+    if (heading) {
+      const key = `h${k++}`
+      nodes.push(
+        <p key={key} className="font-semibold mt-2 first:mt-0">
+          {renderInline(heading[1], key)}
+        </p>
+      )
+      i++
+      continue
+    }
+
+    // - ou * listas
+    if (/^[-*•]\s+/.test(t)) {
+      const items: string[] = []
+      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^[-*•]\s+/, ""))
+        i++
+      }
+      const key = `ul${k++}`
+      nodes.push(
+        <ul key={key} className="list-disc pl-5 space-y-0.5 my-1">
+          {items.map((item, j) => (
+            <li key={j}>{renderInline(item, `${key}-${j}`)}</li>
+          ))}
+        </ul>
+      )
+      continue
+    }
+
+    // 1. listas numeradas
+    if (/^\d+[.)]\s+/.test(t)) {
+      const items: string[] = []
+      while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+[.)]\s+/, ""))
+        i++
+      }
+      const key = `ol${k++}`
+      nodes.push(
+        <ol key={key} className="list-decimal pl-5 space-y-0.5 my-1">
+          {items.map((item, j) => (
+            <li key={j}>{renderInline(item, `${key}-${j}`)}</li>
+          ))}
+        </ol>
+      )
+      continue
+    }
+
+    const key = `p${k++}`
+    nodes.push(
+      <p key={key} className="mt-1.5 first:mt-0">
+        {renderInline(t, key)}
+      </p>
+    )
+    i++
+  }
+
+  return nodes
+}

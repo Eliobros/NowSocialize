@@ -6,6 +6,7 @@
 
 import type { GroupDocument } from '@/models/Group'
 import type { SchoolRole } from '@/types/user'
+import { sameSubject } from '@/lib/schoolConstants'
 
 type Check = { allowed: boolean; reason?: string }
 
@@ -65,9 +66,7 @@ export function canValidateApontamento(
   if (member.schoolRole !== 'professor') {
     return { allowed: false, reason: 'Apenas o professor pode validar apontamentos' }
   }
-  const leciona = disciplinasDoUtilizador.some(
-    (d) => d.toLowerCase() === disciplinaDoApontamento.toLowerCase()
-  )
+  const leciona = disciplinasDoUtilizador.some((d) => sameSubject(d, disciplinaDoApontamento))
   if (!leciona) {
     return { allowed: false, reason: 'Só o professor da disciplina pode validar este apontamento' }
   }

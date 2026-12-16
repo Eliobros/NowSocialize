@@ -156,11 +156,20 @@ export async function deleteTest(id: string) {
 
 // ---------- Papéis ----------
 
-export async function assignSchoolRole(groupId: string, userId: string, schoolRole: string) {
+export async function assignSchoolRole(
+  groupId: string,
+  userId: string,
+  schoolRole: string,
+  disciplinas?: string[]
+) {
   const res = await fetch(`/api/groups/${groupId}/school-role`, {
     method: "PATCH",
     headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ userId, schoolRole }),
+    body: JSON.stringify({
+      userId,
+      schoolRole,
+      ...(disciplinas !== undefined ? { disciplinas } : {}),
+    }),
   })
   return handle<{ message: string }>(res)
 }

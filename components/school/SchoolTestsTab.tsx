@@ -12,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { CalendarClock, CalendarPlus, Loader2, Map, Pencil, Trash2 } from "lucide-react"
 import { createTest, deleteTest, fetchTests, updateTest } from "./api"
+import { SubjectSelect } from "./SubjectSelect"
 import { TurmaChips } from "./TurmaChips"
 import type { SchoolGroup, SchoolRole, SchoolTest } from "./types"
 
@@ -288,7 +289,7 @@ export function SchoolTestsTab({ group, initialTestId, onConsumeInitial, myRole 
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label>Disciplina</Label>
-                <Input placeholder="Matemática" value={fDisciplina} onChange={(e) => setFDisciplina(e.target.value)} maxLength={60} />
+                <SubjectSelect value={fDisciplina} onChange={setFDisciplina} />
               </div>
               <div className="space-y-1">
                 <Label>Data</Label>

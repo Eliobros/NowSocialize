@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Camera, Loader2, Save, Send, X } from "lucide-react"
 import { createNote, updateNote, uploadSchoolFile } from "./api"
+import { SubjectSelect } from "./SubjectSelect"
 import { compressImage, isImageFile } from "./image"
 import type { SchoolGroup, SchoolNote } from "./types"
 
@@ -158,12 +159,7 @@ export function NoteEditor({ open, onOpenChange, group, editingNote, defaultDisc
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label>Disciplina</Label>
-                <Input
-                  placeholder="Matemática"
-                  value={disciplina}
-                  onChange={(e) => setDisciplina(e.target.value)}
-                  maxLength={60}
-                />
+                <SubjectSelect value={disciplina} onChange={setDisciplina} />
               </div>
               <div className="space-y-1">
                 <Label>Data da aula</Label>

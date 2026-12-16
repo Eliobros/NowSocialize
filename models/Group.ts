@@ -15,6 +15,7 @@ export interface GroupDocument {
     userId: string
     role: 'super_admin' | 'admin' | 'member' // 3 níveis de permissão
     schoolRole?: 'aluno' | 'escrivao' | 'coordenador' | 'professor' // Papel escolar (paralelo a role)
+    disciplinas?: string[] // Disciplinas do professor NESTA turma
     joinedAt: Date
     addedBy?: string // userId de quem adicionou esse membro
     joinMethod?: 'created' | 'added' | 'link' // Como esse membro entrou no grupo

@@ -39,7 +39,7 @@ export async function PATCH(
       return NextResponse.json({ error: "ID do grupo inválido" }, { status: 400 })
     }
 
-    const { userId, schoolRole } = await request.json()
+    const { userId, schoolRole, disciplinas } = await request.json()
 
     if (!userId || !ObjectId.isValid(userId)) {
       return NextResponse.json({ error: "ID do usuário inválido" }, { status: 400 })
@@ -49,6 +49,19 @@ export async function PATCH(
         { error: "Papel escolar inválido (aluno, escrivao, coordenador, professor)" },
         { status: 400 }
       )
+    }
+
+    // Disciplinas do professor (opcional): lista de textos curtos
+    let cleanDisciplinas: string[] | undefined
+    if (disciplinas !== undefined) {
+      if (!Array.isArray(disciplinas) || disciplinas.length > 20) {
+        return NextResponse.json({ error: "disciplinas inválidas" }, { status: 400 })
+      }
+      cleanDisciplinas = [...new Set(
+        disciplinas
+          .filter((d: any) => typeof d === "string" && d.trim())
+          .map((d: string) => d.trim().slice(0, 60))
+      )]
     }
 
     const client = await clientPromise
@@ -73,16 +86,27 @@ export async function PATCH(
 
     const now = new Date()
 
+    // Papel + disciplinas no membro da turma (fora do professor, limpa)
+    const memberSet: Record<string, any> = {
+      "members.$.schoolRole": schoolRole,
+      updatedAt: now,
+    }
+    const memberUnset: Record<string, any> = {}
+    if (schoolRole === "professor") {
+      if (cleanDisciplinas !== undefined) {
+        memberSet["members.$.disciplinas"] = cleanDisciplinas
+      }
+    } else {
+      memberUnset["members.$.disciplinas"] = ""
+    }
     await groups.updateOne(
       {
         _id: new ObjectId(groupId),
         "members.userId": new ObjectId(userId),
       },
       {
-        $set: {
-          "members.$.schoolRole": schoolRole,
-          updatedAt: now,
-        },
+        $set: memberSet,
+        ...(Object.keys(memberUnset).length > 0 ? { $unset: memberUnset } : {}),
       }
     )
 
@@ -96,6 +120,13 @@ export async function PATCH(
       { _id: new ObjectId(userId) },
       { $set: schoolUpdate }
     )
+    // Merge no perfil: soma as novas sem apagar as de outras turmas
+    if (schoolRole === "professor" && cleanDisciplinas && cleanDisciplinas.length > 0) {
+      await db.collection("users").updateOne(
+        { _id: new ObjectId(userId) },
+        { $addToSet: { "schoolProfile.disciplinas": { $each: cleanDisciplinas } } as any }
+      )
+    }
     if (group.school?.turma) {
       await db.collection("users").updateOne(
         { _id: new ObjectId(userId) },

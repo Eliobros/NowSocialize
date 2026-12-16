@@ -4,7 +4,11 @@
 // /v1/images/generations. Erros técnicos ficam no log do servidor;
 // a interface recebe apenas mensagens amigáveis (friendlyTinaError).
 
-export const META_BASE_URL = "https://meta.ai"
+// Host oficial da Meta Model API (docs: https://dev.meta.ai/docs/quickstart).
+// Pode ser sobrescrito via MODEL_API_BASE_URL se a Meta mudar o endpoint.
+export const META_BASE_URL = (process.env.MODEL_API_BASE_URL || "https://api.meta.ai")
+  .trim()
+  .replace(/\/+$/, "")
 export const META_CHAT_MODEL = "muse-spark-1.3"
 export const META_IMAGE_MODEL = "muse-image-1.0"
 
@@ -55,7 +59,7 @@ async function postJson(path: string, body: unknown, timeoutMs: number): Promise
   if (!res.ok) {
     const detail = await res.text().catch(() => "")
     throw new MetaApiError(
-      `Meta API ${res.status}: ${detail.slice(0, 500)}`,
+      `Meta API ${res.status} em ${META_BASE_URL}${path}: ${detail.slice(0, 500)}`,
       res.status,
       "http_error"
     )

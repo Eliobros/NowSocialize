@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Check, Copy, GraduationCap, Link2, Loader2, RefreshCw } from "lucide-react"
+import { SCHOOL_SUBJECTS } from "@/lib/schoolConstants"
 import { assignSchoolRole } from "./api"
 import type { SchoolGroup, SchoolRole } from "./types"
 
@@ -114,6 +115,21 @@ export function SchoolRolesPanel({ open, onOpenChange, group, currentUserId, can
     }
   }
 
+  const toggleDisciplina = async (userId: string, current: string[] | undefined, subject: string) => {
+    const list = current || []
+    const next = list.includes(subject) ? list.filter((s) => s !== subject) : [...list, subject]
+    setSavingId(userId)
+    setError(null)
+    try {
+      await assignSchoolRole(group._id, userId, "professor", next)
+      onChanged()
+    } catch (err: any) {
+      setError(err?.message || "Falha ao guardar disciplinas")
+    } finally {
+      setSavingId(null)
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md max-h-[80dvh] flex flex-col p-0">
@@ -178,50 +194,75 @@ export function SchoolRolesPanel({ open, onOpenChange, group, currentUserId, can
             {group.members.map((m) => {
               const id = String(m.userId)
               const isSelf = id === currentUserId
+              const active = m.disciplinas || []
               return (
-                <div key={id} className="flex items-center justify-between gap-2 p-2 rounded-lg hover:bg-muted/50">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Avatar className="h-9 w-9 flex-shrink-0">
-                      <AvatarImage src={m.avatar} alt={m.name} />
-                      <AvatarFallback>
-                        {(m.name || "?").slice(0, 2).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium truncate">
-                        {m.name || "Membro"}
-                        {isSelf && <span className="text-muted-foreground"> (você)</span>}
-                      </p>
-                      {m.schoolRole && (
-                        <Badge variant="secondary" className="mt-0.5 text-[10px]">
-                          {ROLE_LABELS[m.schoolRole] || m.schoolRole}
-                        </Badge>
-                      )}
-                      {!m.schoolRole && (
-                        <Badge variant="outline" className="mt-0.5 text-[10px]">
-                          Sem papel
-                        </Badge>
-                      )}
+                <div key={id} className="p-2 rounded-lg hover:bg-muted/50">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Avatar className="h-9 w-9 flex-shrink-0">
+                        <AvatarImage src={m.avatar} alt={m.name} />
+                        <AvatarFallback>
+                          {(m.name || "?").slice(0, 2).toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate">
+                          {m.name || "Membro"}
+                          {isSelf && <span className="text-muted-foreground"> (você)</span>}
+                        </p>
+                        {m.schoolRole && (
+                          <Badge variant="secondary" className="mt-0.5 text-[10px]">
+                            {ROLE_LABELS[m.schoolRole] || m.schoolRole}
+                          </Badge>
+                        )}
+                        {!m.schoolRole && (
+                          <Badge variant="outline" className="mt-0.5 text-[10px]">
+                            Sem papel
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {savingId === id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                      <Select
+                        value={m.schoolRole || ""}
+                        onValueChange={(v) => assign(id, v as SchoolRole)}
+                        disabled={savingId === id}
+                      >
+                        <SelectTrigger className="w-[130px] h-8 text-xs">
+                          <SelectValue placeholder="Definir" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="aluno">Aluno</SelectItem>
+                          <SelectItem value="escrivao">Escrivão</SelectItem>
+                          <SelectItem value="professor">Professor</SelectItem>
+                          <SelectItem value="coordenador">Coordenador</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
-                    {savingId === id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                    <Select
-                      value={m.schoolRole || ""}
-                      onValueChange={(v) => assign(id, v as SchoolRole)}
-                      disabled={savingId === id}
-                    >
-                      <SelectTrigger className="w-[130px] h-8 text-xs">
-                        <SelectValue placeholder="Definir" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="aluno">Aluno</SelectItem>
-                        <SelectItem value="escrivao">Escrivão</SelectItem>
-                        <SelectItem value="professor">Professor</SelectItem>
-                        <SelectItem value="coordenador">Coordenador</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  {m.schoolRole === "professor" && (
+                    <div className="flex flex-wrap gap-1.5 mt-2 pl-11">
+                      {SCHOOL_SUBJECTS.map((s) => {
+                        const on = active.includes(s)
+                        return (
+                          <button
+                            key={s}
+                            type="button"
+                            disabled={savingId === id}
+                            onClick={() => toggleDisciplina(id, active, s)}
+                            className={`rounded-full px-2.5 py-1 text-[11px] font-medium border transition-colors ${
+                              on
+                                ? "bg-primary text-primary-foreground border-primary"
+                                : "bg-background text-muted-foreground border-border hover:border-primary/50"
+                            }`}
+                          >
+                            {s}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
               )
             })}

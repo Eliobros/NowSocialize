@@ -10,15 +10,9 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Download, ExternalLink, FileText, Loader2, Plus, Trash2, Upload } from "lucide-react"
 import { createWorksheet, deleteWorksheet, fetchWorksheets, uploadSchoolFile } from "./api"
+import { SubjectSelect } from "./SubjectSelect"
 import { compressImage, isImageFile } from "./image"
 import { TurmaChips } from "./TurmaChips"
 import type { SchoolGroup, SchoolRole, SchoolWorksheet } from "./types"
@@ -144,19 +138,15 @@ export function SchoolWorksheetsTab({ group, myRole }: SchoolWorksheetsTabProps)
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex gap-2 p-3 border-b border-border flex-shrink-0">
-        <Select value={disciplina} onValueChange={setDisciplina}>
-          <SelectTrigger className="flex-1">
-            <SelectValue placeholder="Filtrar por disciplina" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas as disciplinas</SelectItem>
-            {disciplinas.map((d) => (
-              <SelectItem key={d} value={d}>
-                {d}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex-1 min-w-0">
+          <SubjectSelect
+            value={disciplina}
+            onChange={setDisciplina}
+            includeAll
+            allLabel="Todas as disciplinas"
+            extraOptions={disciplinas}
+          />
+        </div>
         {canPublish && (
           <Button onClick={openPublish} className="gap-1.5">
             <Plus className="h-4 w-4" />
@@ -257,12 +247,7 @@ export function SchoolWorksheetsTab({ group, myRole }: SchoolWorksheetsTabProps)
           <div className="space-y-3">
             <div className="space-y-1">
               <Label>Disciplina</Label>
-              <Input
-                placeholder="Matemática"
-                value={fDisciplina}
-                onChange={(e) => setFDisciplina(e.target.value)}
-                maxLength={60}
-              />
+              <SubjectSelect value={fDisciplina} onChange={setFDisciplina} />
             </div>
             <div className="space-y-1">
               <Label>Título</Label>

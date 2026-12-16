@@ -8,6 +8,7 @@ export interface SchoolGroupMember {
   userId: string
   role: string
   schoolRole?: SchoolRole
+  disciplinas?: string[]
   name?: string
   username?: string
   avatar?: string
