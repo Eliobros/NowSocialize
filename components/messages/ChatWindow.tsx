@@ -5,6 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Phone, Video, Info, ArrowDown, ArrowLeft, MessageCircle, Languages, Check, CheckCheck } from "lucide-react"
 import { Message, Conversation } from "@/types/message"
+import { VoicePlayer } from "@/components/messages/VoicePlayer"
 
 const REACTION_EMOJIS = ["❤️", "😂", "😮", "😢", "😡"]
 
@@ -69,6 +70,7 @@ interface ChatWindowProps {
   isVerifiedUser?: boolean
   preferredLanguage?: string
   onLanguageChange?: (lang: string) => void
+  hideHeader?: boolean
 }
 
 export function ChatWindow({
@@ -87,7 +89,8 @@ export function ChatWindow({
   typingUsers = [],
   isVerifiedUser = false,
   preferredLanguage = "",
-  onLanguageChange
+  onLanguageChange,
+  hideHeader = false
 }: ChatWindowProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const [showReactionPicker, setShowReactionPicker] = useState<string | null>(null)
@@ -195,7 +198,8 @@ export function ChatWindow({
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-      {/* Header */}
+      {/* Header (grupos escolares usam o SchoolTabs em vez deste) */}
+      {!hideHeader && (
       <div className="border-b border-border bg-card px-3 py-2.5 flex-shrink-0 z-10">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -297,11 +301,12 @@ export function ChatWindow({
           </div>
         </div>
       </div>
+      )}
 
       {/* Messages */}
       <div className="flex-1 min-h-0 overflow-hidden relative bg-muted/20">
         <div
-          className="h-full overflow-y-auto px-3 sm:px-4 py-3"
+          className="h-full w-full max-w-full overflow-y-auto overflow-x-hidden px-3 py-3"
           onScroll={onScroll}
           style={{ scrollBehavior: isUserScrolling ? "auto" : "smooth" }}
         >
@@ -353,7 +358,7 @@ export function ChatWindow({
                         )}
                       </div>
                     )}
-                    <div className="relative max-w-[75%]">
+                    <div className="relative max-w-[82%] min-w-0 break-words">
                       <div
                         className={`px-3 py-2 shadow-sm ${
                           isMe
@@ -395,18 +400,11 @@ export function ChatWindow({
                         )}
 
                         {message.audioUrl && (
-                          <div className="mb-1.5">
-                            <div className={`flex items-center gap-2 ${isColoredBubble ? "text-white/90" : "text-foreground"}`}>
-                              <span className="text-base">🎤</span>
-                              <span className="text-xs font-medium">Mensagem de voz</span>
-                            </div>
-                            <audio
-                              controls
-                              preload="metadata"
-                              src={message.audioUrl}
-                              className="mt-1 w-full max-w-[240px] h-10 rounded-lg"
-                            />
-                          </div>
+                          <VoicePlayer
+                            message={message}
+                            currentUserId={currentUserId}
+                            coloredBubble={isColoredBubble}
+                          />
                         )}
 
                         {message.content && (

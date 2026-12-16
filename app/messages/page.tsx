@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { Suspense, useState, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Navbar } from "@/components/navbar"
 import { Button } from "@/components/ui/button"
@@ -16,11 +16,17 @@ import { GroupInfoModal } from "@/components/groups/GroupInfoModal"
 import { ConversationList } from "@/components/messages/ConversationList"
 import { ChatWindow } from "@/components/messages/ChatWindow"
 import { MessageInput } from "@/components/messages/MessageInput"
+import { SchoolTabs } from "@/components/school/SchoolTabs"
+import { SchoolNotesTab } from "@/components/school/SchoolNotesTab"
+import { SchoolWorksheetsTab } from "@/components/school/SchoolWorksheetsTab"
+import { SchoolTestsTab } from "@/components/school/SchoolTestsTab"
+import { SchoolRolesPanel } from "@/components/school/SchoolRolesPanel"
+import type { SchoolGroup, SchoolTab } from "@/components/school/types"
 import { useSocket } from "@/hooks/use-socket"
 import { useMessages } from "@/hooks/use-messages"
 import { User, Message } from "@/types/message"
 
-export default function MessagesPage() {
+function MessagesPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   
@@ -52,6 +58,13 @@ export default function MessagesPage() {
   })
   const [tinaLoading, setTinaLoading] = useState(false)
   const [systemMessages, setSystemMessages] = useState<Message[]>([])
+
+  // Edição escolar: abas dentro do grupo-turma
+  const [schoolGroup, setSchoolGroup] = useState<SchoolGroup | null>(null)
+  const [schoolTab, setSchoolTab] = useState<SchoolTab>("chat")
+  const [showRoles, setShowRoles] = useState(false)
+  const [deepItem, setDeepItem] = useState<{ tab: SchoolTab; item: string } | null>(null)
+  const [pendingDeepLink, setPendingDeepLink] = useState<{ group: string; tab: SchoolTab; item?: string } | null>(null)
 
   // Persist Tina messages to localStorage
   useEffect(() => {
@@ -243,6 +256,15 @@ export default function MessagesPage() {
       setSelectedConversation(conversationId)
       fetchMessages(conversationId)
     }
+
+    // Deep-link de notificação escolar: ?group=<groupId>&schoolTab=notes&item=<id>
+    const deepGroup = searchParams.get("group")
+    if (deepGroup) {
+      const rawTab = searchParams.get("schoolTab")
+      const tab: SchoolTab =
+        rawTab === "notes" || rawTab === "worksheets" || rawTab === "tests" ? rawTab : "chat"
+      setPendingDeepLink({ group: deepGroup, tab, item: searchParams.get("item") || undefined })
+    }
   }, [router, searchParams])
 
   // Fetch current user data for CallManager
@@ -328,6 +350,8 @@ export default function MessagesPage() {
   const handleSelectConversation = async (conversationId: string) => {
     setTypingUsers(new Map())
     setSelectedConversation(conversationId)
+    setSchoolTab("chat")
+    setDeepItem(null)
     if (conversationId === TINA_ID) {
       // Load welcome message if no messages yet
       if (tinaMessages.length === 0) {
@@ -552,6 +576,9 @@ export default function MessagesPage() {
 
   const handleBackToList = () => {
     setSelectedConversation(null)
+    setSchoolGroup(null)
+    setSchoolTab("chat")
+    setDeepItem(null)
   }
 
   const tinaConversation = isTinaChat ? {
@@ -578,6 +605,76 @@ export default function MessagesPage() {
 
   const selectedConv = isTinaChat ? tinaConversation : isSystemChat ? systemConversation : conversations.find(c => c._id === selectedConversation)
   const isGroupChat = !isTinaChat && selectedConv?.type === 'group'
+
+  // ---------- Edição escolar ----------
+  const selectedGroupId: string | null =
+    isGroupChat && (selectedConv as any)?.groupId ? String((selectedConv as any).groupId) : null
+
+  const fetchSchoolGroup = async (gid: string) => {
+    try {
+      const token = localStorage.getItem("token")
+      const res = await fetch(`/api/groups/${gid}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setSchoolGroup(data.group)
+      }
+    } catch (err) {
+      console.error("Error fetching school group:", err)
+    }
+  }
+
+  useEffect(() => {
+    if (!selectedGroupId) {
+      setSchoolGroup(null)
+      return
+    }
+    fetchSchoolGroup(selectedGroupId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedGroupId])
+
+  // Resolver deep-link escolar quando as conversas carregarem
+  useEffect(() => {
+    if (!pendingDeepLink || conversations.length === 0) return
+    const conv = conversations.find((c) => String((c as any).groupId) === pendingDeepLink.group)
+    if (conv) {
+      handleSelectConversation(conv._id)
+      setSchoolTab(pendingDeepLink.tab)
+      if (pendingDeepLink.item) {
+        setDeepItem({ tab: pendingDeepLink.tab, item: pendingDeepLink.item })
+      }
+    }
+    setPendingDeepLink(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingDeepLink, conversations])
+
+  const schoolView = isGroupChat && !!schoolGroup?.school
+  const mySchoolMember = schoolGroup?.members.find((m) => String(m.userId) === currentUserId)
+  const mySchoolRole = mySchoolMember?.schoolRole
+  const canAssignSchoolRoles =
+    mySchoolMember?.role === "super_admin" || mySchoolRole === "coordenador"
+
+  // Voz E2EE só em chat direto (grupos usam envio aberto)
+  const directRecipientId =
+    !isTinaChat && !isSystemChat && selectedConv?.type === "direct"
+      ? selectedConv.participants.find((p) => p._id !== currentUserId)?._id
+      : undefined
+
+  const handleLanguageChange = async (lang: string) => {
+    setCurrentUserLanguage(lang)
+    try {
+      const token = localStorage.getItem("token")
+      await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: currentUser?.name, preferredLanguage: lang })
+      })
+    } catch {}
+    if (lang && selectedConversation) {
+      await fetchMessages(selectedConversation)
+    }
+  }
 
   const filteredConversations = conversations.filter((conversation) => {
     if (conversation.type === 'group') {
@@ -731,7 +828,50 @@ export default function MessagesPage() {
 
           {/* Main - Chat Window */}
           <div className={`flex-1 flex flex-col min-h-0 bg-background ${!selectedConversation ? 'hidden lg:flex' : 'flex'}`}>
+            {schoolView && schoolGroup && (
+              <SchoolTabs
+                group={schoolGroup}
+                active={schoolTab}
+                onChange={setSchoolTab}
+                onBack={handleBackToList}
+                onInfo={isGroupChat ? () => setShowGroupInfo(true) : undefined}
+                canAssignRoles={canAssignSchoolRoles}
+                onOpenRoles={() => setShowRoles(true)}
+              />
+            )}
+            {schoolView && schoolGroup && schoolTab !== "chat" ? (
+              <div className="flex-1 min-h-0 flex flex-col">
+                {schoolTab === "notes" && (
+                  <SchoolNotesTab
+                    group={schoolGroup}
+                    currentUserId={currentUserId}
+                    myRole={mySchoolRole}
+                    currentUserName={currentUser?.name}
+                    initialNoteId={deepItem?.tab === "notes" ? deepItem.item : null}
+                    onConsumeInitial={() => setDeepItem(null)}
+                  />
+                )}
+                {schoolTab === "worksheets" && (
+                  <SchoolWorksheetsTab
+                    group={schoolGroup}
+                    currentUserId={currentUserId}
+                    myRole={mySchoolRole}
+                  />
+                )}
+                {schoolTab === "tests" && (
+                  <SchoolTestsTab
+                    group={schoolGroup}
+                    currentUserId={currentUserId}
+                    myRole={mySchoolRole}
+                    initialTestId={deepItem?.tab === "tests" ? deepItem.item : null}
+                    onConsumeInitial={() => setDeepItem(null)}
+                  />
+                )}
+              </div>
+            ) : (
+              <>
             <ChatWindow
+              hideHeader={!!schoolView}
               conversation={selectedConv || null}
               messages={isTinaChat ? tinaMessages : isSystemChat ? systemMessages : messages}
               currentUserId={currentUserId}
@@ -752,25 +892,15 @@ export default function MessagesPage() {
               onReaction={isTinaChat ? undefined : handleReaction}
               isVerifiedUser={true}
               preferredLanguage={currentUserLanguage}
-              onLanguageChange={async (lang) => {
-                setCurrentUserLanguage(lang)
-                try {
-                  const token = localStorage.getItem("token")
-                  await fetch("/api/profile", {
-                    method: "PUT",
-                    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-                    body: JSON.stringify({ name: currentUser?.name, preferredLanguage: lang })
-                  })
-                } catch {}
-                if (lang && selectedConversation) {
-                  await fetchMessages(selectedConversation)
-                }
-              }}
+              onLanguageChange={handleLanguageChange}
             />
             {selectedConversation && !isSystemChat && (
               <MessageInput
                 onSendMessage={handleSendMessage}
 		preferredLanguage={currentUserLanguage}
+                isSchoolGroup={!!schoolView}
+                onLanguageChange={handleLanguageChange}
+                directRecipientId={directRecipientId}
                 disabled={tinaLoading}
                 placeholder={isTinaChat ? "Pergunte algo à Tina..." : "Digite sua mensagem..."}
                 replyingTo={isTinaChat ? null : replyingTo}
@@ -780,6 +910,8 @@ export default function MessagesPage() {
                 onTypingStart={isTinaChat ? undefined : () => startTyping(selectedConversation)}
                 onTypingStop={isTinaChat ? undefined : () => stopTyping(selectedConversation)}
               />
+            )}
+              </>
             )}
           </div>
         </div>
@@ -801,9 +933,36 @@ export default function MessagesPage() {
         />
       )}
 
+      {schoolView && schoolGroup && selectedGroupId && (
+        <SchoolRolesPanel
+          open={showRoles}
+          onOpenChange={setShowRoles}
+          group={schoolGroup}
+          currentUserId={currentUserId}
+          canManage={canAssignSchoolRoles}
+          onChanged={() => fetchSchoolGroup(selectedGroupId)}
+        />
+      )}
+
       {currentUserId && currentUser && (
         <CallManager currentUserId={currentUserId} currentUserName={currentUser.name} />
       )}
     </div>
+  )
+}
+
+export default function MessagesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background">
+          <div className="flex items-center justify-center h-96">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          </div>
+        </div>
+      }
+    >
+      <MessagesPageContent />
+    </Suspense>
   )
 }

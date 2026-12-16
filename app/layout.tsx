@@ -5,6 +5,7 @@ import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { ServiceWorkerRegister } from "@/components/sw-register"
 import { PushPermissionPrompt } from "@/components/push-permission-prompt"
+import { SessionBootstrap } from "@/components/session-bootstrap"
 
 const inter = Inter({ subsets: ["latin"] })
 
@@ -51,12 +52,13 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
-      <body className={`${inter.className} pb-20 md:pb-0`}>
+      <body className={`${inter.className} pb-20 md:pb-0`} suppressHydrationWarning>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           {children}
         </ThemeProvider>
         <ServiceWorkerRegister />
         <PushPermissionPrompt />
+        <SessionBootstrap />
       </body>
     </html>
   )

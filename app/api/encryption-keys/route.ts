@@ -36,21 +36,22 @@ export async function POST(req: NextRequest) {
 
     switch (action) {
       case "store_keys":
-        // Armazenar chaves geradas no cliente
-        if (!publicKey || !privateKey) {
-          return NextResponse.json({ error: "Chaves pública e privada são obrigatórias." }, { status: 400 })
+        // Só a chave PÚBLICA é armazenada — a privada nunca sai do dispositivo
+        if (!publicKey) {
+          return NextResponse.json({ error: "Chave pública é obrigatória." }, { status: 400 })
         }
-        
+
         await encryptionKeysCollection.updateOne(
           { userId: new ObjectId(userId) },
           {
             $set: {
               userId: new ObjectId(userId),
               publicKey: publicKey,
-              privateKey: privateKey, // Em produção, isso deveria ser criptografado
-              createdAt: new Date(),
               updatedAt: new Date(),
-            }
+            },
+            $setOnInsert: {
+              createdAt: new Date(),
+            },
           },
           { upsert: true }
         )

@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
 import cloudinary from "@/lib/cloudinary"
+import { isValidSchoolRole } from "@/utils/schoolPermissions"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -35,6 +36,8 @@ export async function POST(request: NextRequest) {
     let name: string
     let description: string | undefined
     let memberIds: string[]
+    let school: { kind: string; schoolId: string; ano?: string; turma?: string; disciplina?: string } | undefined
+    let schoolRoles: Array<{ userId: string; schoolRole: string }> = []
     let avatarUrl: string | null = null
 
     if (contentType?.includes("multipart/form-data")) {
@@ -42,6 +45,10 @@ export async function POST(request: NextRequest) {
       name = formData.get("name") as string
       description = (formData.get("description") as string) || undefined
       memberIds = JSON.parse(formData.get("memberIds") as string)
+      const schoolRaw = formData.get("school") as string | null
+      if (schoolRaw) school = JSON.parse(schoolRaw)
+      const rolesRaw = formData.get("schoolRoles") as string | null
+      if (rolesRaw) schoolRoles = JSON.parse(rolesRaw)
       const avatar = formData.get("avatar") as File
 
       if (avatar) {
@@ -79,6 +86,8 @@ export async function POST(request: NextRequest) {
       name = body.name
       description = body.description
       memberIds = body.memberIds || []
+      school = body.school
+      schoolRoles = body.schoolRoles || []
     }
 
     if (!name || name.trim().length === 0) {
@@ -88,6 +97,23 @@ export async function POST(request: NextRequest) {
     if (!memberIds || memberIds.length === 0) {
       return NextResponse.json({ error: "Selecione pelo menos um membro" }, { status: 400 })
     }
+
+    // Validar metadados escolares (opcionais — grupos normais não enviam)
+    if (school) {
+      const validKinds = ["turma", "disciplina", "escola"]
+      if (!validKinds.includes(school.kind) || !school.schoolId) {
+        return NextResponse.json({ error: "Metadados escolares inválidos (kind/schoolId)" }, { status: 400 })
+      }
+      if (school.ano && !["11", "12"].includes(school.ano)) {
+        return NextResponse.json({ error: "Ano escolar inválido (use 11 ou 12)" }, { status: 400 })
+      }
+    }
+    for (const r of schoolRoles) {
+      if (!r?.userId || !isValidSchoolRole(r.schoolRole)) {
+        return NextResponse.json({ error: "Papel escolar inválido em schoolRoles" }, { status: 400 })
+      }
+    }
+    const schoolRoleByUser = new Map(schoolRoles.map((r) => [String(r.userId), r.schoolRole]))
 
     const client = await clientPromise
     const db = client.db("socializenow")
@@ -107,6 +133,9 @@ export async function POST(request: NextRequest) {
         {
           userId: new ObjectId(user.userId),
           role: "super_admin",
+          ...(schoolRoleByUser.get(String(user.userId))
+            ? { schoolRole: schoolRoleByUser.get(String(user.userId)) }
+            : {}),
           joinedAt: now,
           joinMethod: "created",
           messageCount: 0
@@ -115,12 +144,14 @@ export async function POST(request: NextRequest) {
         ...memberIds.map((id: string) => ({
           userId: new ObjectId(id),
           role: "member",
+          ...(schoolRoleByUser.get(String(id)) ? { schoolRole: schoolRoleByUser.get(String(id)) } : {}),
           joinedAt: now,
           addedBy: new ObjectId(user.userId),
           joinMethod: "added",
           messageCount: 0
         }))
       ],
+      ...(school ? { school } : {}),
       bannedUsers: [],
       settings: {
         onlyAdminsCanSend: false,

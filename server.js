@@ -53,8 +53,47 @@ app.prepare().then(() => {
       })
       return
     }
+    // ==================== PONTE E-MAIL ESCOLAR ====================
+    if (req.method === "POST" && req.url === "/api/school-email/create") {
+      const secret = req.headers["x-internal-secret"]
+      const expectedSecret = process.env.SCHOOL_BRIDGE_SECRET
+
+      if (!expectedSecret || secret !== expectedSecret) {
+        res.writeHead(403, { "Content-Type": "application/json" })
+        res.end(JSON.stringify({ success: false, error: "Acesso não autorizado." }))
+        return
+      }
+
+      let body = ""
+      req.on("data", chunk => (body += chunk))
+      req.on("end", async () => {
+        try {
+          const emailVpsUrl = process.env.EMAIL_VPS_URL || "http://IP_DA_VPS_EMAIL:3002/api/v1/account/create"
+
+          const response = await fetch(emailVpsUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body,
+          })
+
+          const data = await response.json()
+
+          res.writeHead(response.status, { "Content-Type": "application/json" })
+          res.end(JSON.stringify(data))
+        } catch (err) {
+          console.error("Erro na ponte de e-mail escolar:", err.message)
+          res.writeHead(500, { "Content-Type": "application/json" })
+          res.end(JSON.stringify({ success: false, error: "Erro ao comunicar com a VPS de e-mail." }))
+        }
+      })
+      return
+    }
+    // ==============================================================
+
     handle(req, res)
   })
+
+
   // =================================================
 
   const io = new Server(server, {
@@ -584,9 +623,14 @@ global.__SOCKET_SERVER__ = true
   const PORT = process.env.PORT || 3000
   server.listen(PORT, (err) => {
     if (err) throw err
-    const { networkInterfaces } = require('os')
-    const nets = networkInterfaces()
-    const ip = Object.values(nets).flat().find(n => n.family === 'IPv4' && !n.internal)?.address || 'localhost'
+    let ip = 'localhost'
+    try {
+      const { networkInterfaces } = require('os')
+      const nets = networkInterfaces()
+      ip = Object.values(nets).flat().find(n => n.family === 'IPv4' && !n.internal)?.address || 'localhost'
+    } catch (e) {
+      // ambiente sem acesso às interfaces de rede — usa localhost
+    }
     console.log(`> Ready on http://${ip}:${PORT}`)
     console.log(`> Socket.IO server running`)
   })

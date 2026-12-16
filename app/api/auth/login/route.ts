@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import clientPromise from "@/lib/mongodb"
 import { compare } from "bcrypt"
 import type { User } from "@/types/user"
-import jwt from "jsonwebtoken"
+import { SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS, signSessionToken } from "@/lib/auth"
 
 const JWT_SECRET = process.env.JWT_SECRET
 
@@ -39,18 +39,23 @@ export async function POST(req: NextRequest) {
     const profiles = db.collection("profiles")
     const profileInfo = await profiles.findOne({ userId: user._id })
 
-    const token = jwt.sign(
-      {
-        userId: user._id,
-        email: user.email,
-        name: user.name,
-        avatar: profileInfo?.avatar,
-      },
-      JWT_SECRET,
-      { expiresIn: "7d" },
-    )
+    const token = signSessionToken({
+      userId: user._id,
+      email: user.email,
+      name: user.name,
+      avatar: profileInfo?.avatar,
+    })
 
-    return NextResponse.json({ token }, { status: 200 })
+    // Cookie persistente: o PWA reabre a sessão sem novo login
+    const res = NextResponse.json({ token }, { status: 200 })
+    res.cookies.set(SESSION_COOKIE_NAME, token, {
+      maxAge: SESSION_MAX_AGE_SECONDS,
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+    })
+    return res
   } catch (error) {
     console.error(error)
     return NextResponse.json({ message: "Something went wrong!" }, { status: 500 })

@@ -3,6 +3,7 @@
 
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
+import { imageGenerations, type ChatTool } from "./metaClient"
 
 async function getDb() {
   const client = await clientPromise
@@ -10,111 +11,80 @@ async function getDb() {
 }
 
 // ============================================
-// 📋 DECLARAÇÕES DE FUNÇÕES (Schema Gemini)
+// 📋 TOOLS (formato OpenAI function calling)
 // ============================================
 
-export const functionDeclarations = [
-  {
-    name: "minha_conta",
-    description: "Retorna informações da conta do usuário autenticado: nome, email, username, data de criação, interesses, etc.",
-    parameters: {
-      type: "OBJECT" as const,
-      properties: {},
-      required: [],
+function tool(
+  name: string,
+  description: string,
+  properties: Record<string, any> = {},
+  required: string[] = []
+): ChatTool {
+  return {
+    type: "function",
+    function: {
+      name,
+      description,
+      parameters: { type: "object", properties, required },
     },
-  },
-  {
-    name: "meus_posts",
-    description: "Lista os posts do usuário autenticado, podendo limitar a quantidade",
-    parameters: {
-      type: "OBJECT" as const,
-      properties: {
-        limite: {
-          type: "NUMBER" as const,
-          description: "Quantidade máxima de posts a retornar (padrão: 10)",
-        },
-      },
-      required: [],
+  }
+}
+
+export const functionDeclarations: ChatTool[] = [
+  tool(
+    "minha_conta",
+    "Retorna informações da conta do usuário autenticado: nome, email, username, data de criação, interesses, etc."
+  ),
+  tool("meus_posts", "Lista os posts do usuário autenticado, podendo limitar a quantidade", {
+    limite: { type: "number", description: "Quantidade máxima de posts a retornar (padrão: 10)" },
+  }),
+  tool("meus_seguidores", "Lista os seguidores do usuário autenticado", {
+    limite: { type: "number", description: "Quantidade máxima de seguidores a retornar (padrão: 20)" },
+  }),
+  tool("quem_eu_sigo", "Lista os usuários que o usuário autenticado segue", {
+    limite: { type: "number", description: "Quantidade máxima de resultados (padrão: 20)" },
+  }),
+  tool(
+    "minhas_estatisticas",
+    "Retorna estatísticas do usuário: total de posts, likes recebidos, comentários, seguidores, seguindo"
+  ),
+  tool("meus_interesses", "Retorna os interesses que o usuário selecionou no cadastro"),
+  tool("minhas_notificacoes", "Lista as notificações mais recentes do usuário autenticado", {
+    limite: { type: "number", description: "Quantidade de notificações (padrão: 10)" },
+  }),
+  tool(
+    "ler_apontamento",
+    "Lê um apontamento escolar da turma pelo ID, com disciplina, título, conteúdo e estado de revisão (pendente ou validado). Só funciona para apontamentos de grupos onde o usuário é membro.",
+    { noteId: { type: "string", description: "ID do apontamento a ler" } },
+    ["noteId"]
+  ),
+  tool(
+    "listar_apontamentos",
+    "Lista os apontamentos (pendentes e validados) das turmas do usuário, podendo filtrar por disciplina e turma",
+    {
+      disciplina: { type: "string", description: "Filtrar por disciplina (ex: Matemática)" },
+      turma: { type: "string", description: "Filtrar por turma (ex: 11A)" },
+      limite: { type: "number", description: "Quantidade máxima de apontamentos (padrão: 10)" },
+    }
+  ),
+  tool(
+    "sugerir_texto_post",
+    "Gera uma sugestão de texto para o usuário publicar como post, baseado em um assunto/tema fornecido",
+    {
+      assunto: { type: "string", description: "O assunto ou tema sobre o qual o post deve ser escrito" },
+      tom: { type: "string", description: "Tom do texto: casual, profissional, engraçado, motivacional, informativo" },
     },
-  },
-  {
-    name: "meus_seguidores",
-    description: "Lista os seguidores do usuário autenticado",
-    parameters: {
-      type: "OBJECT" as const,
-      properties: {
-        limite: {
-          type: "NUMBER" as const,
-          description: "Quantidade máxima de seguidores a retornar (padrão: 20)",
-        },
-      },
-      required: [],
+    ["assunto"]
+  ),
+  tool(
+    "gerar_imagem",
+    "Gera uma imagem, diagrama ou ilustração educativa (ou imagem para post) a partir de uma descrição. Use quando o usuário pedir para criar, desenhar ou ilustrar algo.",
+    {
+      descricao: { type: "string", description: "Descrição detalhada da imagem a gerar" },
+      estilo: { type: "string", description: "Estilo opcional: realista, diagrama, cartoon, minimalista" },
     },
-  },
-  {
-    name: "quem_eu_sigo",
-    description: "Lista os usuários que o usuário autenticado segue",
-    parameters: {
-      type: "OBJECT" as const,
-      properties: {
-        limite: {
-          type: "NUMBER" as const,
-          description: "Quantidade máxima de resultados (padrão: 20)",
-        },
-      },
-      required: [],
-    },
-  },
-  {
-    name: "minhas_estatisticas",
-    description: "Retorna estatísticas do usuário: total de posts, likes recebidos, comentários, seguidores, seguindo",
-    parameters: {
-      type: "OBJECT" as const,
-      properties: {},
-      required: [],
-    },
-  },
-  {
-    name: "meus_interesses",
-    description: "Retorna os interesses que o usuário selecionou no cadastro",
-    parameters: {
-      type: "OBJECT" as const,
-      properties: {},
-      required: [],
-    },
-  },
-  {
-    name: "minhas_notificacoes",
-    description: "Lista as notificações mais recentes do usuário autenticado",
-    parameters: {
-      type: "OBJECT" as const,
-      properties: {
-        limite: {
-          type: "NUMBER" as const,
-          description: "Quantidade de notificações (padrão: 10)",
-        },
-      },
-      required: [],
-    },
-  },
-  {
-    name: "sugerir_texto_post",
-    description: "Gera uma sugestão de texto para o usuário publicar como post, baseado em um assunto/tema fornecido",
-    parameters: {
-      type: "OBJECT" as const,
-      properties: {
-        assunto: {
-          type: "STRING" as const,
-          description: "O assunto ou tema sobre o qual o post deve ser escrito",
-        },
-        tom: {
-          type: "STRING" as const,
-          description: "Tom do texto: casual, profissional, engraçado, motivacional, informativo",
-        },
-      },
-      required: ["assunto"],
-    },
-  },
+    ["descricao"]
+  ),
 ]
 
 // ============================================
@@ -301,12 +271,108 @@ const functionImplementations: Record<string, (args: any, userId: string) => Pro
     }
   },
 
+  async ler_apontamento({ noteId }: any, userId: string) {
+    if (!noteId || !ObjectId.isValid(noteId)) {
+      return { erro: "ID do apontamento inválido" }
+    }
+    const db = await getDb()
+    const note = await db.collection("school_notes").findOne({ _id: new ObjectId(noteId) })
+    if (!note) return { erro: "Apontamento não encontrado" }
+
+    const group = await db.collection("groups").findOne({
+      _id: note.groupId,
+      "members.userId": new ObjectId(userId),
+    })
+    if (!group) return { erro: "Você não tem acesso a este apontamento" }
+
+    // Rascunho: só autor, professor e coordenador
+    if (note.status === "rascunho") {
+      const member = group.members.find((m: any) => String(m.userId) === String(userId))
+      const privileged = member?.schoolRole === "professor" || member?.schoolRole === "coordenador"
+      if (String(note.autorEscrivaoId) !== String(userId) && !privileged) {
+        return { erro: "Apontamento não disponível" }
+      }
+    }
+
+    return {
+      id: note._id.toString(),
+      titulo: note.titulo,
+      disciplina: note.disciplina,
+      turma: note.turma,
+      estado_revisao: note.status,
+      aula: note.aulaRef || null,
+      conteudo: (note.content || "").substring(0, 6000),
+      tem_fotos_caderno: (note.images || []).length > 0,
+      total_fotos: (note.images || []).length,
+      validado_em: note.validatedAt || null,
+    }
+  },
+
+  async listar_apontamentos({ disciplina, turma, limite = 10 }: any, userId: string) {
+    const db = await getDb()
+    const groups = await db
+      .collection("groups")
+      .find({ "members.userId": new ObjectId(userId) })
+      .project({ _id: 1 })
+      .toArray()
+    const groupIds = groups.map((g) => g._id)
+    if (groupIds.length === 0) return { total: 0, apontamentos: [] }
+
+    const match: Record<string, any> = {
+      groupId: { $in: groupIds },
+      status: { $in: ["pendente", "validado"] },
+    }
+    if (disciplina) match.disciplina = disciplina
+    if (turma) match.turma = turma
+
+    const notes = await db
+      .collection("school_notes")
+      .find(match)
+      .sort({ createdAt: -1 })
+      .limit(Math.min(limite, 30))
+      .project({ titulo: 1, disciplina: 1, turma: 1, status: 1, createdAt: 1 })
+      .toArray()
+
+    return {
+      total: notes.length,
+      apontamentos: notes.map((n) => ({
+        id: n._id.toString(),
+        titulo: n.titulo,
+        disciplina: n.disciplina,
+        turma: n.turma,
+        estado_revisao: n.status,
+        criado_em: n.createdAt,
+      })),
+    }
+  },
+
   async sugerir_texto_post({ assunto, tom = "casual" }: any, _userId: string) {
     // This function is special - it just returns context for the AI to generate the text
     return {
       instrucao: `Gere um texto criativo para post de rede social sobre "${assunto}" com tom ${tom}. O texto deve ser natural, envolvente e adequado para a SocializeNow. Máximo de 280 caracteres.`,
       assunto,
       tom,
+    }
+  },
+
+  async gerar_imagem({ descricao, estilo }: any, _userId: string) {
+    if (!descricao || !String(descricao).trim()) {
+      return { erro: "Descreva a imagem a gerar" }
+    }
+    const prompt = estilo
+      ? `${String(descricao).trim()} (estilo: ${String(estilo).trim()})`
+      : String(descricao).trim()
+    try {
+      const img = await imageGenerations({ prompt: prompt.slice(0, 1000) })
+      return {
+        instrucao:
+          "A imagem foi gerada. Apresente-a ao usuário com uma frase curta e mostre a imagem usando o formato ![descrição](url).",
+        imagem_url: img.url,
+        descricao_usada: prompt.slice(0, 200),
+      }
+    } catch (error: any) {
+      console.error("❌ Erro ao gerar imagem:", error.message)
+      return { erro: "Não consegui gerar a imagem agora. Peça de novo em instantes." }
     }
   },
 }

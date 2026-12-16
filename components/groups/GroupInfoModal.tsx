@@ -71,8 +71,10 @@ export function GroupInfoModal({
     }
   }
 
-  const isAdmin = group?.admins.some(id => id === currentUserId)
-  const isCreator = group?.createdBy === currentUserId
+  // Papéis vivem em members[].role (o admins[] legado pode não existir)
+  const selfMember = group?.members?.find((m: any) => String(m.userId) === currentUserId)
+  const isAdmin = !!selfMember && (selfMember as any).role !== 'member'
+  const isCreator = group?.createdBy === currentUserId || (selfMember as any)?.role === 'super_admin'
 
   const handleSaveEdit = async () => {
     if (!editName.trim()) return
@@ -193,8 +195,8 @@ export function GroupInfoModal({
       if (response.ok) {
         const data = await response.json()
         // Filtrar usuários que já são membros
-        const existingMemberIds = group?.members.map(m => m.userId) || []
-        const filtered = data.users.filter((u: User) => !existingMemberIds.includes(u._id))
+        const existingMemberIds = group?.members?.map(m => m.userId) || []
+        const filtered = (data.users || []).filter((u: User) => !existingMemberIds.includes(u._id))
         setSearchUsers(filtered)
       }
     } catch (error) {
@@ -241,6 +243,9 @@ export function GroupInfoModal({
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-md">
+          <DialogHeader className="sr-only">
+            <DialogTitle>A carregar informações do grupo</DialogTitle>
+          </DialogHeader>
           <div className="flex justify-center py-8">
             <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
           </div>
@@ -310,7 +315,7 @@ export function GroupInfoModal({
                       <p className="text-sm text-gray-500">{group.description}</p>
                     )}
                     <p className="text-xs text-gray-400 mt-1">
-                      {group.members.length} {group.members.length === 1 ? "membro" : "membros"}
+                      {(group.members || []).length} {(group.members || []).length === 1 ? "membro" : "membros"}
                     </p>
                   </div>
                   {isAdmin && (
@@ -447,8 +452,8 @@ export function GroupInfoModal({
               )}
 
               <div className="space-y-2">
-                {group.members.map((member: any) => {
-                  const memberIsAdmin = group.admins.includes(member.userId)
+                {(group.members || []).map((member: any) => {
+                  const memberIsAdmin = member.role === 'admin' || member.role === 'super_admin'
                   const memberIsCreator = group.createdBy === member.userId
                   const isSelf = member.userId === currentUserId
 

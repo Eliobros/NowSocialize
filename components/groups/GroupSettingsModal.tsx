@@ -94,7 +94,8 @@ export function GroupSettingsModal({
     }
   }
 
-  const isAdmin = group?.members.find(m => m.userId === currentUserId)?.role !== 'member'
+  const selfRole = group?.members?.find(m => String(m.userId) === currentUserId)?.role
+  const isAdmin = selfRole === 'admin' || selfRole === 'super_admin'
   const isSuperAdmin = group?.createdBy === currentUserId
 
   const handleSaveSettings = async () => {
@@ -194,6 +195,9 @@ export function GroupSettingsModal({
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-md">
+          <DialogHeader className="sr-only">
+            <DialogTitle>A carregar configurações do grupo</DialogTitle>
+          </DialogHeader>
           <div className="flex justify-center py-8">
             <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
           </div>

@@ -102,6 +102,7 @@ export async function GET(
 	    originalContent: 1,
             image: 1,
             audioUrl: 1,
+            audioE2EE: 1,
             type: 1,
             duration: 1,
             read: 1,

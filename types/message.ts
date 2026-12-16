@@ -11,12 +11,22 @@ export interface User {
   preferredLanguage?: string
 }
 
+export interface AudioE2EEMetadata {
+  iv: string
+  keyForRecipient: string
+  keyForSender: string
+  recipientId: string
+  mime: string
+}
+
 export interface Message {
   _id: string
   content: string
   originalContent?: string
   image?: string
   audioUrl?: string
+  audioE2EE?: AudioE2EEMetadata
+  duration?: number
   type?: 'text' | 'image' | 'audio'
   sender: {
     _id: string

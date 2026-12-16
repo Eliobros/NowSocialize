@@ -4,6 +4,15 @@ import React, { useState, useRef } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Camera, Loader2, X, Check } from "lucide-react"
@@ -27,6 +36,11 @@ export function CreateGroupModal({ open, onOpenChange, onGroupCreated }: CreateG
   const [searching, setSearching] = useState(false)
   const [creating, setCreating] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // Grupo escolar (Albazine)
+  const [isSchool, setIsSchool] = useState(false)
+  const [schoolKind, setSchoolKind] = useState<"turma" | "escola">("turma")
+  const [classe, setClasse] = useState<"11" | "12">("11")
+  const [turmaName, setTurmaName] = useState("")
 
   const searchUsers = async (query: string) => {
     if (!query.trim()) {
@@ -91,6 +105,10 @@ export function CreateGroupModal({ open, onOpenChange, onGroupCreated }: CreateG
 
   const handleCreateGroup = async () => {
     if (!groupName.trim() || selectedUsers.size === 0) return
+    if (isSchool && schoolKind === "turma" && !turmaName.trim()) {
+      alert("Indique o nome da turma (ex: 11ª A)")
+      return
+    }
 
     setCreating(true)
     try {
@@ -100,6 +118,28 @@ export function CreateGroupModal({ open, onOpenChange, onGroupCreated }: CreateG
       if (groupDescription) formData.append("description", groupDescription)
       formData.append("memberIds", JSON.stringify(Array.from(selectedUsers)))
       if (selectedAvatar) formData.append("avatar", selectedAvatar)
+
+      // Grupo escolar: metadados + criador como coordenador
+      if (isSchool) {
+        const cleanTurma = turmaName.trim().replace(/\s+/g, " ")
+        formData.append(
+          "school",
+          JSON.stringify({
+            kind: schoolKind,
+            schoolId: "albazine",
+            ...(schoolKind === "turma" ? { ano: classe, turma: cleanTurma } : {}),
+          })
+        )
+        try {
+          const payload = JSON.parse(atob((token || "").split(".")[1]))
+          if (payload?.userId) {
+            formData.append(
+              "schoolRoles",
+              JSON.stringify([{ userId: payload.userId, schoolRole: "coordenador" }])
+            )
+          }
+        } catch {}
+      }
 
       const response = await fetch("/api/groups", {
         method: "POST",
@@ -132,6 +172,10 @@ export function CreateGroupModal({ open, onOpenChange, onGroupCreated }: CreateG
     setSearchTerm("")
     setUsers([])
     setSelectedUsers(new Set())
+    setIsSchool(false)
+    setSchoolKind("turma")
+    setClasse("11")
+    setTurmaName("")
     onOpenChange(false)
   }
 
@@ -208,6 +252,69 @@ export function CreateGroupModal({ open, onOpenChange, onGroupCreated }: CreateG
                 maxLength={100}
               />
             </div>
+
+            {/* Grupo escolar */}
+            <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
+              <div>
+                <Label htmlFor="school-toggle" className="text-sm font-medium">
+                  Grupo Escolar (Albazine)
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Ativa apontamentos, fichas e testes
+                </p>
+              </div>
+              <Switch id="school-toggle" checked={isSchool} onCheckedChange={setIsSchool} />
+            </div>
+
+            {isSchool && (
+              <div className="space-y-3 rounded-lg bg-muted/40 p-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <Label>Tipo</Label>
+                    <Select
+                      value={schoolKind}
+                      onValueChange={(v) => setSchoolKind(v as "turma" | "escola")}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="turma">Turma</SelectItem>
+                        <SelectItem value="escola">Escola</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {schoolKind === "turma" && (
+                    <div className="space-y-1">
+                      <Label>Classe</Label>
+                      <Select value={classe} onValueChange={(v) => setClasse(v as "11" | "12")}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="11">11ª classe</SelectItem>
+                          <SelectItem value="12">12ª classe</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                </div>
+                {schoolKind === "turma" && (
+                  <div className="space-y-1">
+                    <Label>Nome da turma *</Label>
+                    <Input
+                      placeholder="Ex: 11ª A"
+                      value={turmaName}
+                      onChange={(e) => setTurmaName(e.target.value)}
+                      maxLength={20}
+                    />
+                  </div>
+                )}
+                <p className="text-[11px] text-muted-foreground">
+                  Tu serás o coordenador{schoolKind === "turma" ? " da turma" : " da escola"}.
+                </p>
+              </div>
+            )}
 
             <Button
               onClick={handleNext}

@@ -14,12 +14,24 @@ export interface GroupDocument {
   members: Array<{
     userId: string
     role: 'super_admin' | 'admin' | 'member' // 3 níveis de permissão
+    schoolRole?: 'aluno' | 'escrivao' | 'coordenador' | 'professor' // Papel escolar (paralelo a role)
     joinedAt: Date
     addedBy?: string // userId de quem adicionou esse membro
     joinMethod?: 'created' | 'added' | 'link' // Como esse membro entrou no grupo
     lastReadAt?: Date // Última vez que leu mensagens
     messageCount?: number // Quantas mensagens esse user enviou
   }>
+
+  // ==========================================
+  // METADADOS ESCOLARES (opcional — só grupos-turma)
+  // ==========================================
+  school?: {
+    kind: 'turma' | 'disciplina' | 'escola'
+    schoolId: string // ex: "albazine"
+    ano?: '11' | '12'
+    turma?: string // ex: "11A"
+    disciplina?: string // ex: "Matemática" (para kind === 'disciplina')
+  }
   
   // ==========================================
   // USUÁRIOS BANIDOS
@@ -114,6 +126,12 @@ export interface GroupMessageDocument {
       | 'settings_changed'     // "João alterou as configurações do grupo"
       | 'member_limit_changed' // "João alterou o limite de membros"
       | 'permissions_changed'  // "João alterou as permissões"
+
+      // Eventos escolares (metadados em metadata: noteId/testeId)
+      | 'school_note_created'  // "Maria publicou um apontamento (aguarda revisão)"
+      | 'school_note_validated'// "Prof. Ana validou o apontamento"
+      | 'school_test_created'  // "Prof. Ana marcou um teste"
+      | 'school_role_changed'  // "João definiu Maria como escrivã"
     
     // DADOS DO EVENTO
     actor: string // userId de quem realizou a ação

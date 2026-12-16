@@ -97,7 +97,7 @@ export class EndToEndEncryption {
     combined.set(iv)
     combined.set(new Uint8Array(encryptedData), iv.length)
 
-    return this.arrayBufferToBase64(combined)
+    return this.arrayBufferToBase64(combined.buffer as ArrayBuffer)
   }
 
   // Descriptografar mensagem
@@ -197,8 +197,59 @@ export class EndToEndEncryption {
     return this.arrayBufferToBase64(decryptedKey)
   }
 
-  // Utilitários para conversão
-  private static arrayBufferToBase64(buffer: ArrayBuffer): string {
+  // Cifrar bytes arbitrários (ex: áudio) com chave AES-GCM — devolve IV + binário
+  static async encryptBinary(
+    data: ArrayBuffer,
+    conversationKey: string
+  ): Promise<{ iv: string; ciphertext: ArrayBuffer }> {
+    if (!this.isBrowser()) {
+      throw new Error("Criptografia só é suportada no navegador por questões de segurança")
+    }
+
+    const keyBuffer = this.base64ToArrayBuffer(conversationKey)
+    const key = await window.crypto.subtle.importKey(
+      "raw",
+      keyBuffer,
+      { name: this.ALGORITHM },
+      false,
+      ["encrypt"]
+    )
+
+    const iv = window.crypto.getRandomValues(new Uint8Array(this.IV_LENGTH))
+    const ciphertext = await window.crypto.subtle.encrypt(
+      { name: this.ALGORITHM, iv },
+      key,
+      data
+    )
+
+    return { iv: this.arrayBufferToBase64(iv.buffer as ArrayBuffer), ciphertext }
+  }
+
+  // Decifrar bytes cifrados por encryptBinary
+  static async decryptBinary(
+    ciphertext: ArrayBuffer,
+    conversationKey: string,
+    ivBase64: string
+  ): Promise<ArrayBuffer> {
+    if (!this.isBrowser()) {
+      throw new Error("Descriptografia só é suportada no navegador por questões de segurança")
+    }
+
+    const keyBuffer = this.base64ToArrayBuffer(conversationKey)
+    const key = await window.crypto.subtle.importKey(
+      "raw",
+      keyBuffer,
+      { name: this.ALGORITHM },
+      false,
+      ["decrypt"]
+    )
+
+    const iv = new Uint8Array(this.base64ToArrayBuffer(ivBase64))
+    return window.crypto.subtle.decrypt({ name: this.ALGORITHM, iv }, key, ciphertext)
+  }
+
+  // Utilitários para conversão (públicos para os fluxos E2EE de mídia)
+  static arrayBufferToBase64(buffer: ArrayBuffer): string {
     const bytes = new Uint8Array(buffer)
     let binary = ""
     for (let i = 0; i < bytes.byteLength; i++) {
@@ -207,7 +258,7 @@ export class EndToEndEncryption {
     return btoa(binary)
   }
 
-  private static base64ToArrayBuffer(base64: string): ArrayBuffer {
+  static base64ToArrayBuffer(base64: string): ArrayBuffer {
     const binary = atob(base64)
     const bytes = new Uint8Array(binary.length)
     for (let i = 0; i < binary.length; i++) {

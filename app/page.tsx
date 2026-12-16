@@ -1,9 +1,43 @@
+"use client"
+
+import { useEffect, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Users, MessageCircle, Heart } from "lucide-react"
+import { Users, MessageCircle, Heart, Loader2 } from "lucide-react"
+import { getStoredToken, restoreSession } from "@/lib/session-client"
 
 export default function HomePage() {
+  const router = useRouter()
+  const [checking, setChecking] = useState(true)
+
+  // Quem já está autenticado (ou tem cookie de sessão válido no PWA)
+  // entra direto, sem ver a landing nem fazer login de novo
+  useEffect(() => {
+    const check = async () => {
+      if (getStoredToken()) {
+        router.replace("/feed")
+        return
+      }
+      const restored = await restoreSession()
+      if (restored) {
+        router.replace("/feed")
+        return
+      }
+      setChecking(false)
+    }
+    check()
+  }, [router])
+
+  if (checking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
       <div className="container mx-auto px-4 py-16">

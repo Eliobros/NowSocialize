@@ -1,6 +1,18 @@
 "use client"
 
 import { useState, useRef, useCallback } from "react"
+import type { AudioE2EEEnvelope } from "@/lib/audio-e2ee"
+
+// Voz ultra-leve: Opus a 24 kbps, no máximo 2 minutos
+const AUDIO_BITS_PER_SECOND = 24000
+export const MAX_RECORDING_SECONDS = 120
+
+export interface AudioUploadOptions {
+  duration?: number
+  // Quando presente, o Blob é o binário cifrado + envelope E2EE
+  blob?: Blob
+  e2ee?: AudioE2EEEnvelope
+}
 
 interface UseAudioRecorderReturn {
   isRecording: boolean
@@ -11,7 +23,7 @@ interface UseAudioRecorderReturn {
   stopRecording: () => void
   pauseRecording: () => void
   resumeRecording: () => void
-  uploadAudio: (conversationId: string) => Promise<string | null>
+  uploadAudio: (conversationId: string, opts?: AudioUploadOptions) => Promise<string | null>
   resetRecording: () => void
 }
 
@@ -26,6 +38,8 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const startTimeRef = useRef<number>(0)
   const audioTypeRef = useRef<string>("audio/webm")
+  // Parada sem deps (usada pelo corte automático — evita stale closure)
+  const finishStopRef = useRef<() => void>(() => {})
 
   const startRecording = useCallback(async () => {
     try {
@@ -42,9 +56,17 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
             : ""
       audioTypeRef.current = supportedType || "audio/webm"
 
-      const mediaRecorder = supportedType
-        ? new MediaRecorder(stream, { mimeType: supportedType })
-        : new MediaRecorder(stream)
+      let mediaRecorder: MediaRecorder
+      try {
+        mediaRecorder = supportedType
+          ? new MediaRecorder(stream, { mimeType: supportedType, audioBitsPerSecond: AUDIO_BITS_PER_SECOND })
+          : new MediaRecorder(stream, { audioBitsPerSecond: AUDIO_BITS_PER_SECOND })
+      } catch {
+        // Fallback seguro: alguns navegadores rejeitam o bitrate explícito
+        mediaRecorder = supportedType
+          ? new MediaRecorder(stream, { mimeType: supportedType })
+          : new MediaRecorder(stream)
+      }
       mediaRecorderRef.current = mediaRecorder
 
       const chunks: Blob[] = []
@@ -71,9 +93,13 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
       setRecordingTime(0)
       startTimeRef.current = Date.now()
 
-      // Start timer
+      // Timer com corte automático aos 120 segundos
       timerRef.current = setInterval(() => {
-        setRecordingTime(Math.floor((Date.now() - startTimeRef.current) / 1000))
+        const elapsed = Math.floor((Date.now() - startTimeRef.current) / 1000)
+        setRecordingTime(elapsed)
+        if (elapsed >= MAX_RECORDING_SECONDS) {
+          finishStopRef.current()
+        }
       }, 1000)
     } catch (error) {
       console.error("Erro ao iniciar gravação:", error)
@@ -81,18 +107,26 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
     }
   }, [])
 
+  const finishStop = useCallback(() => {
+    if (mediaRecorderRef.current &&
+        mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop()
+    }
+    setIsRecording(false)
+    setIsPaused(false)
+
+    if (timerRef.current) {
+      clearInterval(timerRef.current)
+      timerRef.current = null
+    }
+  }, [])
+  finishStopRef.current = finishStop
+
   const stopRecording = useCallback(() => {
     if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop()
-      setIsRecording(false)
-      setIsPaused(false)
-
-      if (timerRef.current) {
-        clearInterval(timerRef.current)
-        timerRef.current = null
-      }
+      finishStop()
     }
-  }, [isRecording])
+  }, [isRecording, finishStop])
 
   const pauseRecording = useCallback(() => {
     if (mediaRecorderRef.current && isRecording && !isPaused) {
@@ -118,41 +152,49 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
     }
   }, [isRecording, isPaused, recordingTime])
 
-  const uploadAudio = useCallback(async (conversationId: string): Promise<string | null> => {
-  if (!audioBlob) {
-    throw new Error("Nenhum áudio gravado")
-  }
+  // Envia pela rota /api/audio-upload, que guarda o storage E cria a
+  // mensagem com socket + metadados (antes o arquivo ficava órfão)
+  const uploadAudio = useCallback(async (
+    conversationId: string,
+    opts?: AudioUploadOptions
+  ): Promise<string | null> => {
+    const blob = opts?.blob || audioBlob
+    if (!blob) {
+      throw new Error("Nenhum áudio gravado")
+    }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  if (!supabaseUrl || !anonKey) {
-    throw new Error("Variáveis do Supabase não configuradas")
-  }
+    const token = localStorage.getItem("token")
+    if (!token) {
+      throw new Error("Sessão expirada")
+    }
 
-  // Tira o ";codecs=opus" para bater com os tipos permitidos no bucket
-  const contentType = (audioBlob.type || "audio/webm").split(";")[0]
-  const ext = contentType.includes("mp4") ? "m4a" : contentType.includes("ogg") ? "ogg" : "webm"
-  const bucket = "audios_socializenow"
-  const path = `${conversationId}/${Date.now()}.${ext}`
+    const formData = new FormData()
+    formData.append("file", blob)
+    formData.append("conversationId", conversationId)
+    formData.append("duration", String(opts?.duration ?? 0))
+    formData.append("mime", (blob.type || "audio/webm").split(";")[0])
+    if (opts?.e2ee) {
+      formData.append("e2ee", "1")
+      formData.append("iv", opts.e2ee.iv)
+      formData.append("keyForRecipient", opts.e2ee.keyForRecipient)
+      formData.append("keyForSender", opts.e2ee.keyForSender)
+      formData.append("recipientId", opts.e2ee.recipientId)
+    }
 
-  const res = await fetch(`${supabaseUrl}/storage/v1/object/${bucket}/${path}`, {
-    method: "POST",
-    headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${anonKey}`,
-      "Content-Type": contentType,
-    },
-    body: audioBlob,
-  })
+    const res = await fetch("/api/audio-upload", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    })
 
-  if (!res.ok) {
-    const detail = await res.text()
-    console.error("Erro no upload do áudio:", res.status, detail)
-    throw new Error("Erro ao fazer upload do áudio")
-  }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data?.error || "Erro ao fazer upload do áudio")
+    }
 
-  return `${supabaseUrl}/storage/v1/object/public/${bucket}/${path}`
-}, [audioBlob])
+    const data = await res.json()
+    return data.audioUrl ?? null
+  }, [audioBlob])
 
   const resetRecording = useCallback(() => {
     setIsRecording(false)

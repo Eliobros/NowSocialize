@@ -12,4 +12,18 @@ export interface User {
   postsCount?: number
   createdAt?: Date
   updatedAt?: Date
+  // Edição escolar (Albazine) — opcional para não quebrar contas antigas
+  schoolEdition?: boolean
+  schoolProfile?: SchoolProfile
+}
+
+// Papéis escolares (paralelos à hierarquia super_admin/admin/member dos grupos)
+export type SchoolRole = 'aluno' | 'escrivao' | 'coordenador' | 'professor'
+
+export interface SchoolProfile {
+  role: SchoolRole
+  schoolId: string // ex: "albazine"
+  turmas: string[] // ex: ["11A", "12B"]
+  // aluno: disciplinas matriculadas; professor: disciplinas lecionadas
+  disciplinas: string[]
 }

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import jwt from "jsonwebtoken"
 import { tinaChat, resetTinaChat } from "@/lib/tina/tinaService"
+import { friendlyTinaError } from "@/lib/tina/metaClient"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
     })
   } catch (error: any) {
     console.error("Tina chat error:", error)
-    return NextResponse.json({ error: "Tina está temporariamente indisponível" }, { status: 503 })
+    return NextResponse.json({ error: friendlyTinaError(error) }, { status: 503 })
   }
 }
 

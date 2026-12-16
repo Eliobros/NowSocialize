@@ -300,7 +300,19 @@ export function generateSystemMessage(
     
     case 'permissions_changed':
       return `${actorName} alterou as permissões do grupo`
-    
+
+    case 'school_note_created':
+      return `${actorName} publicou um apontamento (aguarda revisão do professor)`
+
+    case 'school_note_validated':
+      return `${actorName} validou o apontamento ✅`
+
+    case 'school_test_created':
+      return `${actorName} marcou um teste 📝`
+
+    case 'school_role_changed':
+      return `${actorName} definiu ${targetName} como ${systemEvent.newValue || 'novo papel'}`
+
     default:
       return 'Evento do sistema'
   }

@@ -35,7 +35,7 @@ export async function POST(
     }
 
     const { groupId } = await params
-    const { expiresAt, maxUses } = await request.json()
+    const { expiresAt, maxUses } = await request.json().catch(() => ({}))
 
     const client = await clientPromise
     const db = client.db("socializenow")
@@ -47,11 +47,11 @@ export async function POST(
       return NextResponse.json({ error: "Grupo não encontrado" }, { status: 404 })
     }
 
-    // Verificar se é admin
+    // Verificar se é admin (ou coordenador da turma escolar)
     const member = group.members.find((m: any) => m.userId.equals(new ObjectId(user.userId)))
-    if (!member || member.role === 'member') {
-      return NextResponse.json({ 
-        error: "Apenas administradores podem criar links de convite" 
+    if (!member || (member.role === 'member' && member.schoolRole !== 'coordenador')) {
+      return NextResponse.json({
+        error: "Apenas administradores podem criar links de convite"
       }, { status: 403 })
     }
 
@@ -71,8 +71,8 @@ export async function POST(
 
     await groups.updateOne(
       { _id: new ObjectId(groupId) },
-      { 
-        $set: { 
+      {
+        $set: {
           inviteLink,
           updatedAt: now
         }
@@ -95,7 +95,7 @@ export async function POST(
 
     await messages.insertOne(systemMessage)
 
-    return NextResponse.json({ 
+    return NextResponse.json({
       message: "Link de convite criado com sucesso",
       inviteCode: code,
       inviteUrl: `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/groups/join/${code}`
@@ -131,11 +131,11 @@ export async function DELETE(
       return NextResponse.json({ error: "Grupo não encontrado" }, { status: 404 })
     }
 
-    // Verificar se é admin
+    // Verificar se é admin (ou coordenador da turma escolar)
     const member = group.members.find((m: any) => m.userId.equals(new ObjectId(user.userId)))
-    if (!member || member.role === 'member') {
-      return NextResponse.json({ 
-        error: "Apenas administradores podem revogar links de convite" 
+    if (!member || (member.role === 'member' && member.schoolRole !== 'coordenador')) {
+      return NextResponse.json({
+        error: "Apenas administradores podem revogar links de convite"
       }, { status: 403 })
     }
 
@@ -147,8 +147,8 @@ export async function DELETE(
 
     await groups.updateOne(
       { _id: new ObjectId(groupId) },
-      { 
-        $set: { 
+      {
+        $set: {
           "inviteLink.enabled": false,
           updatedAt: now
         }
@@ -212,7 +212,7 @@ export async function GET(
       return NextResponse.json({ inviteLink: null })
     }
 
-    return NextResponse.json({ 
+    return NextResponse.json({
       inviteLink: {
         ...group.inviteLink,
         url: `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/groups/join/${group.inviteLink.code}`

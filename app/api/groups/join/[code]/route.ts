@@ -35,8 +35,8 @@ export async function GET(
     const db = client.db("socializenow")
     const groups = db.collection("groups")
 
-    const group = await groups.findOne({ 
-      "inviteLink.code": code 
+    const group = await groups.findOne({
+      "inviteLink.code": code
     })
 
     if (!group) {
@@ -50,14 +50,15 @@ export async function GET(
     }
 
     // Retornar apenas info básica do grupo (para preview)
-    return NextResponse.json({ 
+    return NextResponse.json({
       group: {
         _id: group._id,
         name: group.name,
         description: group.description,
         avatar: group.avatar,
         memberCount: group.members.length,
-        maxMembers: group.settings.maxMembers
+        maxMembers: group.settings.maxMembers,
+        school: group.school || null
       }
     })
   } catch (error) {
@@ -68,6 +69,7 @@ export async function GET(
 
 // ==========================================
 // ENTRAR NO GRUPO VIA LINK
+// Grupo escolar: entra direto como aluno
 // ==========================================
 export async function POST(
   request: NextRequest,
@@ -87,8 +89,8 @@ export async function POST(
     const conversations = db.collection("conversations")
     const messages = db.collection("messages")
 
-    const group = await groups.findOne({ 
-      "inviteLink.code": code 
+    const group = await groups.findOne({
+      "inviteLink.code": code
     })
 
     if (!group) {
@@ -102,12 +104,12 @@ export async function POST(
     }
 
     // Verificar se já é membro
-    const alreadyMember = group.members.some((m: any) => 
+    const alreadyMember = group.members.some((m: any) =>
       m.userId.equals(new ObjectId(user.userId))
     )
 
     if (alreadyMember) {
-      return NextResponse.json({ 
+      return NextResponse.json({
         message: "Você já é membro deste grupo",
         groupId: group._id
       })
@@ -115,46 +117,60 @@ export async function POST(
 
     // Verificar se está banido
     if (isUserBanned(user.userId, group as any)) {
-      return NextResponse.json({ 
-        error: "Você foi banido deste grupo e não pode entrar" 
+      return NextResponse.json({
+        error: "Você foi banido deste grupo e não pode entrar"
       }, { status: 403 })
     }
 
     // Verificar se já usou este link
     const alreadyUsed = group.inviteLink.usedBy?.includes(user.userId)
     if (alreadyUsed) {
-      return NextResponse.json({ 
-        error: "Você já usou este link de convite" 
+      return NextResponse.json({
+        error: "Você já usou este link de convite"
       }, { status: 400 })
     }
 
     const now = new Date()
 
-    // Adicionar usuário ao grupo
-    const newMember = {
+    // Adicionar usuário ao grupo (turma escolar: entra como aluno)
+    const newMember: Record<string, any> = {
       userId: new ObjectId(user.userId),
       role: "member",
       joinedAt: now,
       joinMethod: "link",
       messageCount: 0
     }
+    if (group.school) {
+      newMember.schoolRole = "aluno"
+    }
 
     await groups.updateOne(
       { _id: group._id },
-      { 
-        $push: { 
+      {
+        $push: {
           members: newMember,
           "inviteLink.usedBy": user.userId
         },
-        $inc: { 
+        $inc: {
           "inviteLink.usedCount": 1,
           "stats.totalMembers": 1
         },
-        $set: { 
+        $set: {
           updatedAt: now
         }
-      }
+      } as any
     )
+
+    // Espelhar a turma no perfil (aditivo — não mexe no papel global)
+    if (group.school?.turma) {
+      await db.collection("users").updateOne(
+        { _id: new ObjectId(user.userId) },
+        {
+          $set: { schoolEdition: true },
+          $addToSet: { "schoolProfile.turmas": group.school.turma },
+        } as any
+      )
+    }
 
     // Criar mensagem de sistema
     const systemMessage = {
@@ -173,8 +189,8 @@ export async function POST(
     await messages.insertOne(systemMessage)
 
     // Buscar conversa do grupo
-    const conversation = await conversations.findOne({ 
-      groupId: group._id 
+    const conversation = await conversations.findOne({
+      groupId: group._id
     })
 
     // Emitir via Socket.io
@@ -184,14 +200,14 @@ export async function POST(
         groupId: group._id.toString(),
         conversationId: conversation?._id.toString()
       })
-      
+
       io.to(group._id.toString()).emit('user_joined', {
         groupId: group._id.toString(),
         userId: user.userId
       })
     }
 
-    return NextResponse.json({ 
+    return NextResponse.json({
       message: "Você entrou no grupo com sucesso!",
       groupId: group._id,
       conversationId: conversation?._id

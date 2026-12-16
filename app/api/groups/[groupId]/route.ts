@@ -112,7 +112,7 @@ export async function PATCH(
 
     const { groupId } = await params
     const body = await request.json()
-    const { name, description, settings } = body
+    const { name, description, settings, school } = body
 
     const client = await clientPromise
     const db = client.db("socializenow")
@@ -170,6 +170,28 @@ export async function PATCH(
         createdAt: new Date()
       })
       updateData.description = description?.trim()
+    }
+
+    // Atualizar metadados escolares (merge parcial)
+    if (school) {
+      const validKinds = ["turma", "disciplina", "escola"]
+      if ((school.kind && !validKinds.includes(school.kind)) ||
+          (school.ano && !["11", "12"].includes(school.ano))) {
+        return NextResponse.json({ error: "Metadados escolares inválidos" }, { status: 400 })
+      }
+      systemMessages.push({
+        groupId: new ObjectId(groupId),
+        sender: "system",
+        content: "",
+        type: "system",
+        systemEvent: {
+          type: "settings_changed",
+          actor: user.userId
+        },
+        readBy: [new ObjectId(user.userId)],
+        createdAt: new Date()
+      })
+      updateData.school = { ...(group.school || {}), ...school }
     }
 
     // Atualizar settings
