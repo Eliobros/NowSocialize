@@ -187,11 +187,26 @@ global.__SOCKET_SERVER__ = true
     }
   }
 
+  io.use((socket, next) => {
+    const token = socket.handshake.auth?.token
+    if (token) {
+      try {
+        const d = require("jsonwebtoken").verify(token, process.env.JWT_SECRET)
+        socket.authUserId = String(d.userId || d.id || d._id || "")
+      } catch (e) {
+        console.log("[socket] token inválido:", e.message)
+      }
+    }
+    next()
+  })
+
   io.on("connection", (socket) => {
     console.log("User connected:", socket.id)
 
     // Join user to their room
-    socket.on("join", async (userId) => {
+    socket.on("join", async () => {
+      const userId = socket.authUserId
+      if (!userId) return
       socket.join(userId)
       socket.userId = userId
       activeUsers.set(userId, socket.id)
@@ -231,7 +246,7 @@ global.__SOCKET_SERVER__ = true
     })
 
    socket.onAny((eventName, data) => {
-  console.log(`[SOCKET DEBUG] Evento: ${eventName} | Dados:`, JSON.stringify(data));
+  // console.log(`[SOCKET DEBUG] Evento: ${eventName} | Dados:`, JSON.stringify(data));
 });
 
 
