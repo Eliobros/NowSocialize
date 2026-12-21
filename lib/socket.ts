@@ -7,6 +7,7 @@ class SocketService {
     if (!this.socket) {
       this.socket = io(process.env.NEXT_PUBLIC_SOCKET_URL || "https://socket.mozhost.shop", {
         transports: ['websocket', 'polling'],
+        auth: (cb) => cb({ token: localStorage.getItem('token') }),
         secure: true,
         reconnection: true,
         reconnectionAttempts: 5,
