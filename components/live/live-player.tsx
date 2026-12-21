@@ -155,8 +155,9 @@ export function LivePlayer({
       const canPlayNativeHls =
         video.canPlayType("application/vnd.apple.mpegurl") !== ""
 
-      if (canPlayNativeHls) {
+      if (canPlayNativeHls && !("MediaSource" in window)) {
         video.src = hlsUrl
+        startPlayback(video)
 
         const onCanPlay = () => {
           if (!cancelled) startPlayback(video)
@@ -196,15 +197,15 @@ export function LivePlayer({
           backBufferLength: 10,
         })
 
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
           if (!cancelled) startPlayback(video)
         })
 
-        hls.on(Hls.Events.FRAG_LOADED, () => {
+        hls.on(HlsLib.Events.FRAG_LOADED, () => {
           if (!cancelled) setPlayerState("playing")
         })
 
-        hls.on(Hls.Events.ERROR, (_event, data) => {
+        hls.on(HlsLib.Events.ERROR, (_event, data) => {
           if (cancelled || !data.fatal) return
 
           if (data.type === HlsLib.ErrorTypes.MEDIA_ERROR) {
