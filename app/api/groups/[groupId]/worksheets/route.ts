@@ -85,7 +85,7 @@ export async function GET(
 }
 
 // ==========================================
-// PUBLICAR FICHA (só professor e coordenador)
+// PUBLICAR FICHA (só professor desta disciplina nesta turma)
 // ==========================================
 export async function POST(
   request: NextRequest,
@@ -129,7 +129,7 @@ export async function POST(
       return NextResponse.json({ error: "Grupo não encontrado" }, { status: 404 })
     }
 
-    const canPublish = canPublishFicha(user.userId, group as any)
+    const canPublish = canPublishFicha(user.userId, group as any, String(disciplina).trim())
     if (!canPublish.allowed) {
       return NextResponse.json({ error: canPublish.reason }, { status: 403 })
     }

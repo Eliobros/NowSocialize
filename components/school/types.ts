@@ -2,7 +2,7 @@
 
 export type SchoolRole = 'aluno' | 'escrivao' | 'coordenador' | 'professor'
 export type SchoolNoteStatus = 'rascunho' | 'pendente' | 'validado' | 'rejeitado'
-export type SchoolTab = 'chat' | 'notes' | 'worksheets' | 'tests'
+export type SchoolTab = 'chat' | 'notes' | 'notices' | 'worksheets' | 'tests'
 
 export interface SchoolGroupMember {
   userId: string
@@ -55,6 +55,17 @@ export interface SchoolNote {
   validador?: NoteAuthor[]
 }
 
+export interface SchoolNotice {
+  _id: string
+  groupId: string
+  titulo: string
+  content: string
+  autorId: string
+  createdAt: string
+  updatedAt: string
+  autor?: NoteAuthor[]
+}
+
 export interface SchoolWorksheet {
   _id: string
   groupId: string
@@ -69,11 +80,30 @@ export interface SchoolWorksheet {
   autor?: NoteAuthor[]
 }
 
+export interface LinkedNoteRef {
+  id: string
+  titulo: string
+  disciplina: string
+  status: SchoolNoteStatus
+}
+
+export interface LinkedWorksheetRef {
+  id: string
+  titulo: string
+  disciplina: string
+  fileUrl: string
+}
+
 export interface SchoolTest {
   _id: string
   groupId: string
   disciplina: string
   turmas: string[]
+  linkedNoteIds?: string[]
+  linkedWorksheetIds?: string[]
+  // Resolvidos pelo GET (itens apagados ou invisíveis são omitidos)
+  notasVinculadas?: LinkedNoteRef[]
+  fichasVinculadas?: LinkedWorksheetRef[]
   titulo: string
   data: string
   roteiro: { temaDe: string; temaAte: string }

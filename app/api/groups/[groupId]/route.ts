@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
 import { canEditGroupInfo } from "@/utils/groupHelpers"
+import { checkEscolaCreation } from "@/utils/escolaEligibility"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -170,6 +171,19 @@ export async function PATCH(
         createdAt: new Date()
       })
       updateData.description = description?.trim()
+    }
+
+    // Converter em grupo-escola obedece à mesma regra da criação
+    if (school?.kind === "escola" && group.school?.kind !== "escola") {
+      const escolaCheck = await checkEscolaCreation(
+        db,
+        user.userId,
+        school.schoolId || group.school?.schoolId || "",
+        groupId
+      )
+      if (!escolaCheck.allowed) {
+        return NextResponse.json({ error: escolaCheck.reason }, { status: escolaCheck.status })
+      }
     }
 
     // Atualizar metadados escolares (merge parcial)

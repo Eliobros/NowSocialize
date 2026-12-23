@@ -1,5 +1,5 @@
 // components/school/markdown.tsx - Markdown enxuto das respostas da Tina
-// (títulos, listas, negrito — sem dependência externa)
+// (títulos, listas, negrito e itálico — sem dependência externa)
 import { Fragment, type ReactNode } from "react"
 
 // Mantém só o 1º aviso "aguarda revisão" (o do servidor) e corta repetições
@@ -20,16 +20,31 @@ export function dedupeReviewWarning(text: string): string {
     .trim()
 }
 
+// **negrito**, *itálico* e ***ambos*** numa só passagem (** antes de *).
+// O itálico exige texto colado aos asteriscos (sem espaço nas bordas) para
+// não transformar multiplicações ("2 * 3 * 4") em itálico.
+const INLINE_RE = /(\*\*\*[^*]+?\*\*\*|\*\*[^*]+?\*\*|\*[^*\s](?:[^*]*?[^*\s])?\*)/g
+
 function renderInline(text: string, key: string): ReactNode {
-  const parts = text.split(/(\*\*[^*]+?\*\*)/g)
+  const parts = text.split(INLINE_RE)
   if (parts.length === 1) return text
-  return parts.map((p, i) =>
-    p.startsWith("**") && p.endsWith("**") && p.length > 4 ? (
-      <strong key={`${key}-${i}`}>{p.slice(2, -2)}</strong>
-    ) : (
-      <Fragment key={`${key}-${i}`}>{p}</Fragment>
-    )
-  )
+  return parts.map((p, i) => {
+    const k = `${key}-${i}`
+    if (p.startsWith("***") && p.endsWith("***") && p.length > 6) {
+      return (
+        <strong key={k}>
+          <em>{renderInline(p.slice(3, -3), k)}</em>
+        </strong>
+      )
+    }
+    if (p.startsWith("**") && p.endsWith("**") && p.length > 4) {
+      return <strong key={k}>{renderInline(p.slice(2, -2), k)}</strong>
+    }
+    if (p.startsWith("*") && p.endsWith("*") && p.length > 2) {
+      return <em key={k}>{renderInline(p.slice(1, -1), k)}</em>
+    }
+    return <Fragment key={k}>{p}</Fragment>
+  })
 }
 
 export function renderMarkdown(text: string): ReactNode[] {

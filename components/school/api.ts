@@ -1,5 +1,5 @@
 // components/school/api.ts - Cliente das rotas escolares
-import type { SchoolNote, SchoolTest, SchoolWorksheet } from "./types"
+import type { SchoolNote, SchoolNotice, SchoolTest, SchoolWorksheet } from "./types"
 
 function authHeaders(extra?: Record<string, string>): Record<string, string> {
   const token = typeof window !== "undefined" ? localStorage.getItem("token") : null
@@ -126,6 +126,8 @@ export interface TestPayload {
   data: string
   roteiro: { temaDe: string; temaAte: string }
   descricao?: string
+  linkedNoteIds?: string[]
+  linkedWorksheetIds?: string[]
 }
 
 export async function createTest(groupId: string, payload: TestPayload) {
@@ -188,6 +190,33 @@ export async function uploadSchoolFile(groupId: string, file: File | Blob, kind:
     body: formData,
   })
   return handle<{ url: string; fileName: string }>(res)
+}
+
+// ---------- Avisos (grupo-escola) ----------
+
+export async function fetchNotices(groupId: string) {
+  const res = await fetch(`/api/groups/${groupId}/notices`, {
+    headers: authHeaders(),
+  })
+  const data = await handle<{ notices: SchoolNotice[] }>(res)
+  return data.notices
+}
+
+export async function createNotice(groupId: string, payload: { titulo: string; content: string }) {
+  const res = await fetch(`/api/groups/${groupId}/notices`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  })
+  return handle<{ message: string; noticeId: string }>(res)
+}
+
+export async function deleteNotice(id: string) {
+  const res = await fetch(`/api/school/notices/${id}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  })
+  return handle<{ message: string }>(res)
 }
 
 // ---------- Tina ----------

@@ -5,6 +5,7 @@ import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
 import cloudinary from "@/lib/cloudinary"
 import { isValidSchoolRole } from "@/utils/schoolPermissions"
+import { checkEscolaCreation } from "@/utils/escolaEligibility"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -120,6 +121,15 @@ export async function POST(request: NextRequest) {
     const groups = db.collection("groups")
     const conversations = db.collection("conversations")
     const messages = db.collection("messages")
+
+    // Grupo-escola não é para qualquer um: coordenação ou gestão de
+    // turma da mesma escola, e só um por escola (ver escolaEligibility)
+    if (school?.kind === "escola") {
+      const escolaCheck = await checkEscolaCreation(db, user.userId, school.schoolId)
+      if (!escolaCheck.allowed) {
+        return NextResponse.json({ error: escolaCheck.reason }, { status: escolaCheck.status })
+      }
+    }
 
     // Criar o grupo com estrutura completa
     const now = new Date()

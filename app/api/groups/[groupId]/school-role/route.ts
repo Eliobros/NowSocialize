@@ -74,7 +74,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Grupo não encontrado" }, { status: 404 })
     }
 
-    const canAssign = canAssignSchoolRole(user.userId, group as any)
+    const canAssign = canAssignSchoolRole(user.userId, group as any, String(userId))
     if (!canAssign.allowed) {
       return NextResponse.json({ error: canAssign.reason }, { status: 403 })
     }

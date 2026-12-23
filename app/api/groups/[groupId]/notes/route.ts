@@ -155,6 +155,13 @@ export async function POST(
       return NextResponse.json({ error: "Grupo não encontrado" }, { status: 404 })
     }
 
+    if (group.school?.kind === "escola") {
+      return NextResponse.json(
+        { error: "Grupos do tipo escola usam a aba Avisos, não Apontamentos" },
+        { status: 400 }
+      )
+    }
+
     const canPost = canPostApontamento(user.userId, group as any)
     if (!canPost.allowed) {
       return NextResponse.json({ error: canPost.reason }, { status: 403 })
@@ -163,7 +170,7 @@ export async function POST(
     const now = new Date()
     const note = {
       groupId: new ObjectId(groupId),
-      turma: turma || group.school?.turma || "",
+      turma: group.school?.turma || turma || "",
       disciplina: String(disciplina).trim(),
       titulo: String(titulo).trim(),
       content: content || "",

@@ -1,4 +1,4 @@
-// api/school/worksheets/[id]/route.ts - Apagar ficha (professor/coordenador)
+// api/school/worksheets/[id]/route.ts - Apagar ficha (professor da disciplina)
 import { NextRequest, NextResponse } from "next/server"
 import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
@@ -22,7 +22,7 @@ function verifyToken(request: NextRequest) {
 }
 
 // ==========================================
-// APAGAR FICHA (professor/coordenador do grupo de origem)
+// APAGAR FICHA (professor da disciplina, no grupo de origem)
 // ==========================================
 export async function DELETE(
   request: NextRequest,
@@ -52,7 +52,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Grupo de origem não encontrado" }, { status: 404 })
     }
 
-    const canDelete = canPublishFicha(user.userId, group as any)
+    const canDelete = canPublishFicha(user.userId, group as any, worksheet.disciplina)
     if (!canDelete.allowed) {
       return NextResponse.json({ error: canDelete.reason }, { status: 403 })
     }

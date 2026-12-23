@@ -37,8 +37,9 @@ export function canPostApontamento(userId: string, group: GroupDocument): Check 
   return { allowed: true }
 }
 
-// Autor, professor ou coordenador podem editar; edição do escrivão
-// num apontamento validado devolve-o a pendente (feito na rota)
+// Só o escrivão-autor edita o próprio apontamento (a edição de um
+// validado devolve-o a pendente, feito na rota). Professor/coordenador
+// corrigem devolvendo com motivo, não editando por cima.
 export function canEditApontamento(
   userId: string,
   group: GroupDocument,
@@ -46,11 +47,40 @@ export function canEditApontamento(
 ): Check {
   const member = findMember(group, userId)
   if (!member) return { allowed: false, reason: 'Você não é membro deste grupo' }
-  if (sameId(userId, autorEscrivaoId)) return { allowed: true }
-  if (member.schoolRole === 'professor' || member.schoolRole === 'coordenador') {
-    return { allowed: true }
+  if (member.schoolRole !== 'escrivao') {
+    return { allowed: false, reason: 'Apenas o escrivão da turma pode editar apontamentos' }
   }
-  return { allowed: false, reason: 'Apenas o autor, o professor ou o coordenador podem editar' }
+  if (!sameId(userId, autorEscrivaoId)) {
+    return { allowed: false, reason: 'Apenas o escrivão autor pode editar este apontamento' }
+  }
+  return { allowed: true }
+}
+
+// O professor leciona esta disciplina NESTA turma? (members[].disciplinas
+// é a fonte; o perfil global acumula turmas e não serve para autorizar)
+export function memberTeaches(
+  member: { disciplinas?: string[] } | undefined | null,
+  disciplina: string
+): boolean {
+  if (!member || !disciplina) return false
+  return (member.disciplinas || []).some((d) => sameSubject(d, disciplina))
+}
+
+function canTeachHere(
+  userId: string,
+  group: GroupDocument,
+  disciplina: string,
+  acao: string
+): Check {
+  const member = findMember(group, userId)
+  if (!member) return { allowed: false, reason: 'Você não é membro deste grupo' }
+  if (member.schoolRole !== 'professor') {
+    return { allowed: false, reason: `Apenas o professor da disciplina pode ${acao}` }
+  }
+  if (!memberTeaches(member, disciplina)) {
+    return { allowed: false, reason: `Apenas o professor de ${disciplina || 'desta disciplina'} nesta turma pode ${acao}` }
+  }
+  return { allowed: true }
 }
 
 // Professor da disciplina (ou coordenador, qualquer disciplina) valida
@@ -66,40 +96,88 @@ export function canValidateApontamento(
   if (member.schoolRole !== 'professor') {
     return { allowed: false, reason: 'Apenas o professor pode validar apontamentos' }
   }
-  const leciona = disciplinasDoUtilizador.some((d) => sameSubject(d, disciplinaDoApontamento))
+  // Sem lista explícita, usa as disciplinas do membro nesta turma
+  const disciplinas =
+    disciplinasDoUtilizador.length > 0 ? disciplinasDoUtilizador : member.disciplinas || []
+  const leciona = disciplinas.some((d) => sameSubject(d, disciplinaDoApontamento))
   if (!leciona) {
     return { allowed: false, reason: 'Só o professor da disciplina pode validar este apontamento' }
   }
   return { allowed: true }
 }
 
-// Só professor e coordenador publicam fichas (decisão V1)
-export function canPublishFicha(userId: string, group: GroupDocument): Check {
+// Só o professor DESTA disciplina nesta turma publica/apaga fichas
+export function canPublishFicha(userId: string, group: GroupDocument, disciplina: string): Check {
+  return canTeachHere(userId, group, disciplina, 'publicar fichas desta disciplina')
+}
+
+// Só o professor DESTA disciplina nesta turma marca/edita/apaga testes
+export function canManageTeste(userId: string, group: GroupDocument, disciplina: string): Check {
+  return canTeachHere(userId, group, disciplina, 'gerir testes desta disciplina')
+}
+
+// Só criador ou admin do grupo atribui papéis escolares.
+// Ninguém altera o próprio papel, nem o papel do criador (só ele próprio,
+// e mesmo esse fica protegido: o alvo criador é recusado para terceiros).
+export function canAssignSchoolRole(
+  userId: string,
+  group: GroupDocument,
+  targetUserId?: string
+): Check {
   const member = findMember(group, userId)
   if (!member) return { allowed: false, reason: 'Você não é membro deste grupo' }
-  if (member.schoolRole !== 'professor' && member.schoolRole !== 'coordenador') {
-    return { allowed: false, reason: 'Apenas professor e coordenador podem publicar fichas' }
+  const isCreator = sameId((group as any).createdBy, userId) || member.role === 'super_admin'
+  const isAdmin = member.role === 'admin'
+  if (!isCreator && !isAdmin) {
+    return { allowed: false, reason: 'Apenas o criador ou um administrador pode atribuir papéis escolares' }
+  }
+  if (targetUserId !== undefined) {
+    if (sameId(userId, targetUserId)) {
+      return { allowed: false, reason: 'Não pode alterar o seu próprio papel escolar' }
+    }
+    const target = findMember(group, targetUserId)
+    const targetIsCreator =
+      sameId((group as any).createdBy, targetUserId) || target?.role === 'super_admin'
+    if (targetIsCreator) {
+      return { allowed: false, reason: 'Não é possível alterar o papel do criador do grupo' }
+    }
   }
   return { allowed: true }
 }
 
-// Só professor e coordenador marcam/editam testes
-export function canManageTeste(userId: string, group: GroupDocument): Check {
+// Grupo-escola: só coordenação (papel escolar) ou gestão do grupo
+// (criador/admin) fala — no chat e nos avisos. Aluno e escrivão leem.
+function isCoordination(userId: string, group: GroupDocument): boolean {
+  const member = findMember(group, userId)
+  if (!member) return false
+  return (
+    member.role === 'super_admin' ||
+    member.role === 'admin' ||
+    member.schoolRole === 'coordenador'
+  )
+}
+
+// Avisos da coordenação (aba substitui Apontamentos em kind === 'escola')
+export function canPublishNotice(userId: string, group: GroupDocument): Check {
   const member = findMember(group, userId)
   if (!member) return { allowed: false, reason: 'Você não é membro deste grupo' }
-  if (member.schoolRole !== 'professor' && member.schoolRole !== 'coordenador') {
-    return { allowed: false, reason: 'Apenas professor e coordenador podem gerir testes' }
+  if (!isCoordination(userId, group)) {
+    return { allowed: false, reason: 'Apenas a coordenação pode publicar avisos' }
   }
   return { allowed: true }
 }
 
-// Coordenador (ou criador do grupo, para arranque) atribui papéis escolares
-export function canAssignSchoolRole(userId: string, group: GroupDocument): Check {
+// Chat de grupo-escola: coordenação, gestão e professores escrevem
+export function canSendInSchoolGroup(userId: string, group: GroupDocument): Check {
   const member = findMember(group, userId)
   if (!member) return { allowed: false, reason: 'Você não é membro deste grupo' }
-  if (member.role === 'super_admin') return { allowed: true }
-  if (member.schoolRole === 'coordenador') return { allowed: true }
-  return { allowed: false, reason: 'Apenas o coordenador pode atribuir papéis escolares' }
+  if (isCoordination(userId, group) || member.schoolRole === 'professor') {
+    return { allowed: true }
+  }
+  return {
+    allowed: false,
+    reason: 'Neste grupo só a coordenação e os professores podem enviar mensagens',
+  }
 }
 
 const VALID_ROLES: SchoolRole[] = ['aluno', 'escrivao', 'coordenador', 'professor']

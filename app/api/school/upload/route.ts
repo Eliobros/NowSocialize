@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
 import cloudinary from "@/lib/cloudinary"
-import { isSchoolGroupMember } from "@/utils/schoolPermissions"
+import { getSchoolRole, isSchoolGroupMember } from "@/utils/schoolPermissions"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -59,6 +59,20 @@ export async function POST(request: NextRequest) {
     }
     if (!isSchoolGroupMember(user.userId, group as any)) {
       return NextResponse.json({ error: "Você não é membro deste grupo" }, { status: 403 })
+    }
+    // Upload serve a publicação: sem o papel certo só criava ficheiros órfãos
+    const role = getSchoolRole(user.userId, group as any)
+    if (kind === "note" && role !== "escrivao") {
+      return NextResponse.json(
+        { error: "Apenas o escrivão da turma pode enviar fotos de apontamentos" },
+        { status: 403 }
+      )
+    }
+    if (kind === "worksheet" && role !== "professor") {
+      return NextResponse.json(
+        { error: "Apenas o professor pode enviar ficheiros de fichas" },
+        { status: 403 }
+      )
     }
 
     const bytes = await file.arrayBuffer()

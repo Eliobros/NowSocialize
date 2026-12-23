@@ -1,4 +1,4 @@
-// api/school/tests/[id]/route.ts - Apagar teste (professor/coordenador)
+// api/school/tests/[id]/route.ts - Apagar teste (professor da disciplina)
 import { NextRequest, NextResponse } from "next/server"
 import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
@@ -22,7 +22,7 @@ function verifyToken(request: NextRequest) {
 }
 
 // ==========================================
-// APAGAR TESTE (professor/coordenador do grupo)
+// APAGAR TESTE (professor da disciplina, no grupo de origem)
 // ==========================================
 export async function DELETE(
   request: NextRequest,
@@ -52,7 +52,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Grupo de origem não encontrado" }, { status: 404 })
     }
 
-    const canDelete = canManageTeste(user.userId, group as any)
+    const canDelete = canManageTeste(user.userId, group as any, test.disciplina)
     if (!canDelete.allowed) {
       return NextResponse.json({ error: canDelete.reason }, { status: 403 })
     }

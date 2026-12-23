@@ -2,49 +2,79 @@
 
 import { GroupDocument, GroupMessageDocument } from '@/models/Group'
 
+// userId no Mongo está guardado como ObjectId; o JWT traz string.
+// Comparar com === nunca encontra ninguém (era a causa da remoção
+// aberta a qualquer utilizador) — usar sempre String().
+export function sameId(a: unknown, b: unknown): boolean {
+  return String(a) === String(b)
+}
+
+export function findMember(group: GroupDocument, userId: string) {
+  return group.members.find((m) => sameId(m.userId, userId))
+}
+
+export function isGroupCreator(userId: string, group: GroupDocument): boolean {
+  const member = findMember(group, userId)
+  return sameId((group as any).createdBy, userId) || member?.role === 'super_admin'
+}
+
+// Criador ou admin do grupo (quem pode mexer em cargos e remover gente)
+export function isCreatorOrAdmin(userId: string, group: GroupDocument): boolean {
+  const member = findMember(group, userId)
+  if (!member) return false
+  return isGroupCreator(userId, group) || member.role === 'admin'
+}
+
 // ==========================================
 // VERIFICAR SE USUÁRIO ESTÁ BANIDO
 // ==========================================
 export function isUserBanned(userId: string, group: GroupDocument): boolean {
-  return group.bannedUsers?.some(b => b.userId === userId) || false
+  return group.bannedUsers?.some(b => sameId(b.userId, userId)) || false
 }
 
 // ==========================================
 // VERIFICAR SE PODE REMOVER UM MEMBRO
 // ==========================================
 export function canRemoveMember(
-  removerId: string, 
-  targetId: string, 
+  removerId: string,
+  targetId: string,
   group: GroupDocument
 ): { allowed: boolean; reason?: string } {
-  
-  const remover = group.members.find(m => m.userId === removerId)
-  const target = group.members.find(m => m.userId === targetId)
-  
-  // Super admin (criador) não pode ser removido
-  if (target?.role === 'super_admin') {
-    return { 
-      allowed: false, 
-      reason: 'Você não pode remover esse membro porque ele é o criador do grupo (Super Admin)' 
+
+  const remover = findMember(group, removerId)
+  const target = findMember(group, targetId)
+
+  if (!remover) {
+    return { allowed: false, reason: 'Você não é membro deste grupo' }
+  }
+  if (!target) {
+    return { allowed: false, reason: 'Usuário não é membro do grupo' }
+  }
+
+  // Criador (super_admin) não pode ser removido por ninguém
+  if (target.role === 'super_admin' || isGroupCreator(targetId, group)) {
+    return {
+      allowed: false,
+      reason: 'Você não pode remover esse membro porque ele é o criador do grupo (Super Admin)'
     }
   }
-  
-  // Apenas admins podem remover membros
-  if (remover?.role === 'member') {
-    return { 
-      allowed: false, 
-      reason: 'Apenas administradores podem remover membros' 
+
+  // Só criador ou admin podem remover participantes
+  if (!isCreatorOrAdmin(removerId, group)) {
+    return {
+      allowed: false,
+      reason: 'Apenas o criador ou administradores podem remover membros'
     }
   }
-  
-  // Admin comum não pode remover outro admin (só super admin pode)
-  if (remover?.role === 'admin' && target?.role === 'admin') {
-    return { 
-      allowed: false, 
-      reason: 'Apenas o criador do grupo pode remover outros administradores' 
+
+  // Admin comum não pode remover outro admin (só o criador pode)
+  if (remover.role === 'admin' && target.role === 'admin' && !isGroupCreator(removerId, group)) {
+    return {
+      allowed: false,
+      reason: 'Apenas o criador do grupo pode remover outros administradores'
     }
   }
-  
+
   return { allowed: true }
 }
 
@@ -56,26 +86,49 @@ export function canChangeRole(
   targetId: string,
   group: GroupDocument
 ): { allowed: boolean; reason?: string } {
-  
-  const actor = group.members.find(m => m.userId === actorId)
-  const target = group.members.find(m => m.userId === targetId)
-  
-  // Apenas super admin pode promover/rebaixar
-  if (actor?.role !== 'super_admin') {
+
+  const actor = findMember(group, actorId)
+  const target = findMember(group, targetId)
+
+  if (!actor) {
+    return { allowed: false, reason: 'Você não é membro deste grupo' }
+  }
+  if (!target) {
+    return { allowed: false, reason: 'Usuário não é membro do grupo' }
+  }
+
+  // Só criador ou admin alteram cargos de grupo
+  if (!isCreatorOrAdmin(actorId, group)) {
     return {
       allowed: false,
-      reason: 'Apenas o criador do grupo pode alterar administradores'
+      reason: 'Apenas o criador ou um administrador pode alterar cargos'
     }
   }
-  
-  // Não pode mudar role do super admin
-  if (target?.role === 'super_admin') {
+
+  // Ninguém altera o próprio cargo (auto-promoção/despromoção)
+  if (sameId(actorId, targetId)) {
+    return {
+      allowed: false,
+      reason: 'Não é possível alterar o seu próprio cargo'
+    }
+  }
+
+  // Não pode mudar o cargo do criador
+  if (target.role === 'super_admin' || isGroupCreator(targetId, group)) {
     return {
       allowed: false,
       reason: 'Não é possível alterar o cargo do criador do grupo'
     }
   }
-  
+
+  // Admin comum não altera o cargo de outro admin (só o criador)
+  if (actor.role === 'admin' && target.role === 'admin' && !isGroupCreator(actorId, group)) {
+    return {
+      allowed: false,
+      reason: 'Apenas o criador do grupo pode alterar outros administradores'
+    }
+  }
+
   return { allowed: true }
 }
 
@@ -87,34 +140,38 @@ export function canBanUser(
   targetId: string,
   group: GroupDocument
 ): { allowed: boolean; reason?: string } {
-  
-  const actor = group.members.find(m => m.userId === actorId)
-  const target = group.members.find(m => m.userId === targetId)
-  
-  // Apenas admins podem banir
-  if (actor?.role === 'member') {
+
+  const actor = findMember(group, actorId)
+  const target = findMember(group, targetId)
+
+  if (!actor) {
+    return { allowed: false, reason: 'Você não é membro deste grupo' }
+  }
+
+  // Só criador ou admins podem banir
+  if (!isCreatorOrAdmin(actorId, group)) {
     return {
       allowed: false,
-      reason: 'Apenas administradores podem banir membros'
+      reason: 'Apenas o criador ou administradores podem banir membros'
     }
   }
-  
-  // Não pode banir super admin
-  if (target?.role === 'super_admin') {
+
+  // Não pode banir o criador
+  if (target?.role === 'super_admin' || (target && isGroupCreator(targetId, group))) {
     return {
       allowed: false,
       reason: 'Não é possível banir o criador do grupo'
     }
   }
-  
+
   // Admin comum não pode banir outro admin
-  if (actor?.role === 'admin' && target?.role === 'admin') {
+  if (actor.role === 'admin' && target?.role === 'admin' && !isGroupCreator(actorId, group)) {
     return {
       allowed: false,
       reason: 'Apenas o criador pode banir outros administradores'
     }
   }
-  
+
   return { allowed: true }
 }
 
@@ -126,7 +183,7 @@ export function canEditGroupInfo(
   group: GroupDocument
 ): { allowed: boolean; reason?: string } {
   
-  const member = group.members.find(m => m.userId === userId)
+  const member = findMember(group, userId)
   
   if (!member) {
     return { allowed: false, reason: 'Você não é membro deste grupo' }
@@ -153,7 +210,7 @@ export function canSendMessage(
   group: GroupDocument
 ): { allowed: boolean; reason?: string } {
   
-  const member = group.members.find(m => m.userId === userId)
+  const member = findMember(group, userId)
   
   if (!member) {
     return { allowed: false, reason: 'Você não é membro deste grupo' }
@@ -185,7 +242,7 @@ export function canAddMembers(
   group: GroupDocument
 ): { allowed: boolean; reason?: string } {
   
-  const member = group.members.find(m => m.userId === userId)
+  const member = findMember(group, userId)
   
   if (!member) {
     return { allowed: false, reason: 'Você não é membro deste grupo' }
@@ -312,6 +369,9 @@ export function generateSystemMessage(
 
     case 'school_role_changed':
       return `${actorName} definiu ${targetName} como ${systemEvent.newValue || 'novo papel'}`
+
+    case 'school_notice_created':
+      return `${actorName} publicou um aviso 📢`
 
     default:
       return 'Evento do sistema'

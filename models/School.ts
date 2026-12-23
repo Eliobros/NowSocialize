@@ -47,6 +47,20 @@ export interface SchoolWorksheetDocument {
 }
 
 // ==========================================
+// ABA AVISOS: COMUNICADOS DA COORDENAÇÃO (school_notices)
+// Só em grupos kind === 'escola' (substituem os apontamentos)
+// ==========================================
+export interface SchoolNoticeDocument {
+  _id?: string
+  groupId: string // grupo-escola onde foi publicado
+  titulo: string
+  content: string
+  autorId: string // coordenador/admin que publicou
+  createdAt: Date
+  updatedAt: Date
+}
+
+// ==========================================
 // ABA 3: CALENDÁRIO DE TESTES (school_tests)
 // ==========================================
 export interface SchoolTestDocument {
@@ -54,6 +68,9 @@ export interface SchoolTestDocument {
   groupId: string // grupo onde foi marcado
   disciplina: string
   turmas: string[] // turmas abrangidas
+  // Materiais de estudo vinculados (só IDs; títulos resolvem-se na leitura)
+  linkedNoteIds?: string[] // apontamentos desta disciplina neste grupo
+  linkedWorksheetIds?: string[] // fichas desta disciplina para esta turma
   titulo: string
   data: Date // data do teste
   roteiro: {

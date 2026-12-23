@@ -97,7 +97,7 @@ export async function GET(
 }
 
 // ==========================================
-// EDITAR APONTAMENTO (autor, professor, coordenador)
+// EDITAR APONTAMENTO (só o escrivão autor)
 // Edição do escrivão num validado devolve a pendente (revisão de novo)
 // ==========================================
 export async function PATCH(
@@ -128,6 +128,13 @@ export async function PATCH(
     })
     if (!note) {
       return NextResponse.json({ error: "Apontamento não encontrado" }, { status: 404 })
+    }
+
+    if (group.school?.kind === "escola") {
+      return NextResponse.json(
+        { error: "Grupos do tipo escola usam a aba Avisos, não Apontamentos" },
+        { status: 400 }
+      )
     }
 
     const canEdit = canEditApontamento(user.userId, group as any, note.autorEscrivaoId)

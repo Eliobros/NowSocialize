@@ -60,18 +60,21 @@ export async function POST(
       return NextResponse.json({ error: "Apontamento não encontrado" }, { status: 404 })
     }
 
-    // Disciplinas do professor vêm do perfil (para validar só a sua)
-    const professor = await db
-      .collection("users")
-      .findOne(
-        { _id: new ObjectId(user.userId) },
-        { projection: { "schoolProfile.disciplinas": 1 } }
+    if (group.school?.kind === "escola") {
+      return NextResponse.json(
+        { error: "Grupos do tipo escola usam a aba Avisos, não Apontamentos" },
+        { status: 400 }
       )
+    }
+
+    // Disciplinas do professor NESTA turma (members[].disciplinas);
+    // o perfil global acumula outras turmas e não autoriza nada aqui
+    const member = group.members.find((m: any) => String(m.userId) === String(user.userId))
     const canValidate = canValidateApontamento(
       user.userId,
       group as any,
       note.disciplina,
-      professor?.schoolProfile?.disciplinas || []
+      member?.disciplinas || []
     )
     if (!canValidate.allowed) {
       return NextResponse.json({ error: canValidate.reason }, { status: 403 })

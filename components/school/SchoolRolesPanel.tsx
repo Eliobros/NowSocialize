@@ -194,6 +194,9 @@ export function SchoolRolesPanel({ open, onOpenChange, group, currentUserId, can
             {group.members.map((m) => {
               const id = String(m.userId)
               const isSelf = id === currentUserId
+              const isCreator = String(group.createdBy) === id || m.role === "super_admin"
+              // Sem gestão (ou a mexer no criador/nós próprios) não há controlos
+              const canEditThis = canManage && !isSelf && !isCreator
               const active = m.disciplinas || []
               return (
                 <div key={id} className="p-2 rounded-lg hover:bg-muted/50">
@@ -224,10 +227,11 @@ export function SchoolRolesPanel({ open, onOpenChange, group, currentUserId, can
                     </div>
                     <div className="flex items-center gap-1.5 flex-shrink-0">
                       {savingId === id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                      {canManage && (
                       <Select
                         value={m.schoolRole || ""}
                         onValueChange={(v) => assign(id, v as SchoolRole)}
-                        disabled={savingId === id}
+                        disabled={savingId === id || !canEditThis}
                       >
                         <SelectTrigger className="w-[130px] h-8 text-xs">
                           <SelectValue placeholder="Definir" />
@@ -239,9 +243,10 @@ export function SchoolRolesPanel({ open, onOpenChange, group, currentUserId, can
                           <SelectItem value="coordenador">Coordenador</SelectItem>
                         </SelectContent>
                       </Select>
+                      )}
                     </div>
                   </div>
-                  {m.schoolRole === "professor" && (
+                  {canEditThis && m.schoolRole === "professor" && (
                     <div className="flex flex-wrap gap-1.5 mt-2 pl-11">
                       {SCHOOL_SUBJECTS.map((s) => {
                         const on = active.includes(s)

@@ -20,6 +20,8 @@ interface SubjectSelectProps {
   includeAll?: boolean
   allLabel?: string
   extraOptions?: string[]
+  // Lista fechada (ex: disciplinas do professor nesta turma)
+  options?: string[]
   triggerClassName?: string
 }
 
@@ -32,14 +34,14 @@ export function SubjectSelect({
   includeAll = false,
   allLabel = "Todas",
   extraOptions = [],
+  options,
   triggerClassName,
 }: SubjectSelectProps) {
   const [otherMode, setOtherMode] = useState(false)
 
-  const extras = [...new Set(extraOptions)].filter(
-    (e) => e && !SCHOOL_SUBJECTS.includes(e)
-  )
-  const known = [...SCHOOL_SUBJECTS, ...extras]
+  const base = options ?? SCHOOL_SUBJECTS
+  const extras = [...new Set(extraOptions)].filter((e) => e && !base.includes(e))
+  const known = [...base, ...extras]
   const isCustomValue =
     value !== "" && value !== "all" && !known.includes(value)
   const showCustomInput = !includeAll && (otherMode || isCustomValue)
@@ -63,7 +65,7 @@ export function SubjectSelect({
         </SelectTrigger>
         <SelectContent>
           {includeAll && <SelectItem value="all">{allLabel}</SelectItem>}
-          {SCHOOL_SUBJECTS.map((s) => (
+          {base.map((s) => (
             <SelectItem key={s} value={s}>
               {s}
             </SelectItem>
@@ -73,7 +75,7 @@ export function SubjectSelect({
               {s}
             </SelectItem>
           ))}
-          {!includeAll && <SelectItem value={OTHER}>Outra (digitar)...</SelectItem>}
+          {!includeAll && !options && <SelectItem value={OTHER}>Outra (digitar)...</SelectItem>}
         </SelectContent>
       </Select>
       {showCustomInput && (

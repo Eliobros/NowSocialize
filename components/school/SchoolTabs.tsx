@@ -3,7 +3,8 @@
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { ArrowLeft, BookOpen, CalendarClock, FileText, GraduationCap, Info, MessageCircle } from "lucide-react"
+import { ArrowLeft, BookOpen, CalendarClock, FileText, GraduationCap, Info, Megaphone, MessageCircle } from "lucide-react"
+import { getInitials, shortTurma } from "@/lib/turma-label"
 import type { SchoolGroup, SchoolTab } from "./types"
 
 interface SchoolTabsProps {
@@ -16,20 +17,14 @@ interface SchoolTabsProps {
   onOpenRoles: () => void
 }
 
-function getInitials(name: string) {
-  return name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
-}
-
-// "11ª B" -> "11B" para o avatar da turma
-function shortTurma(turma: string) {
-  const clean = turma.replace(/[^a-zA-Z0-9]/g, "").toUpperCase()
-  return clean.slice(0, 3) || getInitials(turma)
-}
-
 export function SchoolTabs({ group, active, onChange, onBack, onInfo, canAssignRoles, onOpenRoles }: SchoolTabsProps) {
+  const isEscola = group.school?.kind === "escola"
   const tabs: Array<{ id: SchoolTab; label: string; icon: React.ReactNode }> = [
     { id: "chat", label: "Chat", icon: <MessageCircle className="h-4 w-4" /> },
-    { id: "notes", label: "Apontamentos", icon: <BookOpen className="h-4 w-4" /> },
+    // Grupo-escola não tem apontamentos: tem avisos da coordenação
+    isEscola
+      ? { id: "notices", label: "Avisos", icon: <Megaphone className="h-4 w-4" /> }
+      : { id: "notes", label: "Apontamentos", icon: <BookOpen className="h-4 w-4" /> },
     { id: "worksheets", label: "Fichas", icon: <FileText className="h-4 w-4" /> },
     { id: "tests", label: "Testes", icon: <CalendarClock className="h-4 w-4" /> },
   ]
@@ -52,7 +47,11 @@ export function SchoolTabs({ group, active, onChange, onBack, onInfo, canAssignR
           <div className="min-w-0">
             <p className="font-semibold text-foreground text-sm truncate">{group.name}</p>
             <p className="text-xs text-muted-foreground truncate">
-              {group.school?.turma ? `Turma ${group.school.turma} · ` : ""}
+              {isEscola
+                ? "Escola · "
+                : group.school?.turma
+                  ? `Turma ${group.school.turma} · `
+                  : ""}
               {group.members.length} membros
             </p>
           </div>
@@ -64,7 +63,7 @@ export function SchoolTabs({ group, active, onChange, onBack, onInfo, canAssignR
               size="sm"
               className="h-9 w-9 p-0 rounded-full text-muted-foreground hover:text-primary"
               onClick={onOpenRoles}
-              title="Papéis da turma"
+              title={isEscola ? "Papéis da escola" : "Papéis da turma"}
             >
               <GraduationCap className="h-5 w-5" />
             </Button>

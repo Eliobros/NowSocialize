@@ -133,6 +133,7 @@ export interface GroupMessageDocument {
       | 'school_note_validated'// "Prof. Ana validou o apontamento"
       | 'school_test_created'  // "Prof. Ana marcou um teste"
       | 'school_role_changed'  // "João definiu Maria como escrivã"
+      | 'school_notice_created' // "Coordenação publicou um aviso"
     
     // DADOS DO EVENTO
     actor: string // userId de quem realizou a ação

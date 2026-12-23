@@ -5,6 +5,7 @@ import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
 import { notifyUser } from "@/lib/push"
 import { canManageTeste } from "@/utils/schoolPermissions"
+import { validateTestLinks } from "@/utils/testLinks"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -23,7 +24,7 @@ function verifyToken(request: NextRequest) {
 }
 
 // ==========================================
-// ATUALIZAR TESTE (professor/coordenador) + notifica a alteração
+// ATUALIZAR TESTE (professor da disciplina) + notifica a alteração
 // ==========================================
 export async function PATCH(
   request: NextRequest,
@@ -47,11 +48,6 @@ export async function PATCH(
       return NextResponse.json({ error: "Grupo não encontrado" }, { status: 404 })
     }
 
-    const canManage = canManageTeste(user.userId, group as any)
-    if (!canManage.allowed) {
-      return NextResponse.json({ error: canManage.reason }, { status: 403 })
-    }
-
     const test = await db.collection("school_tests").findOne({
       _id: new ObjectId(testId),
       groupId: new ObjectId(groupId),
@@ -61,7 +57,22 @@ export async function PATCH(
     }
 
     const body = await request.json()
-    const { disciplina, turmas, titulo, data, roteiro, descricao } = body
+    const { disciplina, turmas, titulo, data, roteiro, descricao, linkedNoteIds, linkedWorksheetIds } = body
+
+    // Autoriza contra a disciplina final (a nova, se estiver a mudar)
+    const finalDisciplina =
+      disciplina !== undefined ? String(disciplina).trim() : test.disciplina
+    const canManage = canManageTeste(user.userId, group as any, finalDisciplina)
+    if (!canManage.allowed) {
+      return NextResponse.json({ error: canManage.reason }, { status: 403 })
+    }
+    // Quem muda a disciplina também tem de lecionar a anterior
+    if (disciplina !== undefined && String(disciplina).trim() !== test.disciplina) {
+      const canOld = canManageTeste(user.userId, group as any, test.disciplina)
+      if (!canOld.allowed) {
+        return NextResponse.json({ error: canOld.reason }, { status: 403 })
+      }
+    }
 
     const update: Record<string, any> = { updatedAt: new Date() }
     if (disciplina !== undefined) update.disciplina = String(disciplina).trim()
@@ -86,6 +97,25 @@ export async function PATCH(
       update.roteiro = { temaDe: String(roteiro.temaDe), temaAte: String(roteiro.temaAte) }
     }
     if (descricao !== undefined) update.descricao = String(descricao)
+
+    // Vínculos: o conjunto efetivo (novo ou guardado) tem de pertencer
+    // à disciplina final — mudar a disciplina sem limpar vínculos falha
+    const disciplinaMudou =
+      disciplina !== undefined && String(disciplina).trim() !== test.disciplina
+    if (linkedNoteIds !== undefined || linkedWorksheetIds !== undefined || disciplinaMudou) {
+      const links = await validateTestLinks(
+        db,
+        group,
+        finalDisciplina,
+        linkedNoteIds !== undefined ? linkedNoteIds : test.linkedNoteIds,
+        linkedWorksheetIds !== undefined ? linkedWorksheetIds : test.linkedWorksheetIds
+      )
+      if (!links.ok) {
+        return NextResponse.json({ error: links.reason }, { status: 400 })
+      }
+      update.linkedNoteIds = links.noteIds.map((id) => id.toString())
+      update.linkedWorksheetIds = links.worksheetIds.map((id) => id.toString())
+    }
 
     await db.collection("school_tests").updateOne({ _id: new ObjectId(testId) }, { $set: update })
 

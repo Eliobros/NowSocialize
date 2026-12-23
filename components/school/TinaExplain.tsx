@@ -25,6 +25,12 @@ interface ChatMsg {
   text: string
 }
 
+const QUICK_ACTIONS: Array<{ label: string; prompt: string }> = [
+  { label: "Resumir matéria", prompt: "Resume esta matéria em tópicos curtos, por favor." },
+  { label: "Criar 5 perguntas de teste", prompt: "Cria 5 perguntas de teste sobre esta matéria, com as respostas no fim." },
+  { label: "Dar mais exemplos", prompt: "Dá mais exemplos práticos sobre esta matéria, por favor." },
+]
+
 export function TinaExplain({ open, onOpenChange, note, currentUserName }: TinaExplainProps) {
   const [msgs, setMsgs] = useState<ChatMsg[]>([])
   const [input, setInput] = useState("")
@@ -121,6 +127,21 @@ export function TinaExplain({ open, onOpenChange, note, currentUserName }: TinaE
         </ScrollArea>
 
         <div className="p-3 border-t border-border">
+          <div className="flex gap-2 overflow-x-auto pb-2">
+            {QUICK_ACTIONS.map((a) => (
+              <Button
+                key={a.label}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="whitespace-nowrap flex-shrink-0"
+                disabled={loading || !note}
+                onClick={() => ask(a.prompt)}
+              >
+                {a.label}
+              </Button>
+            ))}
+          </div>
           <form
             className="flex gap-2"
             onSubmit={(e) => {

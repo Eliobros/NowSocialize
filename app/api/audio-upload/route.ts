@@ -4,6 +4,7 @@ import clientPromise from "@/lib/mongodb"
 import { ObjectId } from "mongodb"
 import { emitNewMessage } from "@/lib/socket-relay"
 import cloudinary from "@/lib/cloudinary"
+import { canSendInSchoolGroup } from "@/utils/schoolPermissions"
 
 // Pastas no Cloudinary (sem pausa por inatividade, ao contrário do Supabase free)
 const CLOUDINARY_VOICE_FOLDER = "voice_notes"
@@ -107,6 +108,13 @@ export async function POST(req: NextRequest) {
       })
       if (!group) {
         return NextResponse.json({ error: "Você não é membro deste grupo." }, { status: 403 })
+      }
+      // Grupo-escola: áudio também é "falar" — só coordenação/professores
+      if (group.school?.kind === "escola") {
+        const canSend = canSendInSchoolGroup(userId, group as any)
+        if (!canSend.allowed) {
+          return NextResponse.json({ error: canSend.reason }, { status: 403 })
+        }
       }
     }
 

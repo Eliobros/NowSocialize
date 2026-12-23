@@ -18,6 +18,7 @@ import { ChatWindow } from "@/components/messages/ChatWindow"
 import { MessageInput } from "@/components/messages/MessageInput"
 import { SchoolTabs } from "@/components/school/SchoolTabs"
 import { SchoolNotesTab } from "@/components/school/SchoolNotesTab"
+import { SchoolNoticesTab } from "@/components/school/SchoolNoticesTab"
 import { SchoolWorksheetsTab } from "@/components/school/SchoolWorksheetsTab"
 import { SchoolTestsTab } from "@/components/school/SchoolTestsTab"
 import { SchoolRolesPanel } from "@/components/school/SchoolRolesPanel"
@@ -652,8 +653,24 @@ function MessagesPageContent() {
   const schoolView = isGroupChat && !!schoolGroup?.school
   const mySchoolMember = schoolGroup?.members.find((m) => String(m.userId) === currentUserId)
   const mySchoolRole = mySchoolMember?.schoolRole
+  // Cargos e remoções: só criador ou admin do grupo (papel escolar não basta)
   const canAssignSchoolRoles =
-    mySchoolMember?.role === "super_admin" || mySchoolRole === "coordenador"
+    String(schoolGroup?.createdBy) === currentUserId ||
+    mySchoolMember?.role === "super_admin" ||
+    mySchoolMember?.role === "admin"
+  const myDisciplinas = mySchoolMember?.disciplinas
+  // Grupo-escola: Avisos em vez de Apontamentos; chat só para coordenação/professores
+  const isEscolaGroup = schoolGroup?.school?.kind === "escola"
+  const shownSchoolTab: SchoolTab =
+    isEscolaGroup && schoolTab === "notes" ? "notices" : schoolTab
+  const canPublishNoticeUi =
+    mySchoolMember?.role === "super_admin" ||
+    mySchoolMember?.role === "admin" ||
+    mySchoolRole === "coordenador"
+  const canSendHere =
+    !isEscolaGroup ||
+    canPublishNoticeUi ||
+    mySchoolRole === "professor"
 
   // Voz E2EE só em chat direto (grupos usam envio aberto)
   const directRecipientId =
@@ -831,7 +848,7 @@ function MessagesPageContent() {
             {schoolView && schoolGroup && (
               <SchoolTabs
                 group={schoolGroup}
-                active={schoolTab}
+                active={shownSchoolTab}
                 onChange={setSchoolTab}
                 onBack={handleBackToList}
                 onInfo={isGroupChat ? () => setShowGroupInfo(true) : undefined}
@@ -839,9 +856,16 @@ function MessagesPageContent() {
                 onOpenRoles={() => setShowRoles(true)}
               />
             )}
-            {schoolView && schoolGroup && schoolTab !== "chat" ? (
+            {schoolView && schoolGroup && shownSchoolTab !== "chat" ? (
               <div className="flex-1 min-h-0 flex flex-col">
-                {schoolTab === "notes" && (
+                {shownSchoolTab === "notices" && (
+                  <SchoolNoticesTab
+                    group={schoolGroup}
+                    currentUserId={currentUserId}
+                    canPublish={canPublishNoticeUi}
+                  />
+                )}
+                {shownSchoolTab === "notes" && (
                   <SchoolNotesTab
                     group={schoolGroup}
                     currentUserId={currentUserId}
@@ -851,18 +875,24 @@ function MessagesPageContent() {
                     onConsumeInitial={() => setDeepItem(null)}
                   />
                 )}
-                {schoolTab === "worksheets" && (
+                {shownSchoolTab === "worksheets" && (
                   <SchoolWorksheetsTab
                     group={schoolGroup}
                     currentUserId={currentUserId}
                     myRole={mySchoolRole}
+                    myDisciplinas={myDisciplinas}
                   />
                 )}
-                {schoolTab === "tests" && (
+                {shownSchoolTab === "tests" && (
                   <SchoolTestsTab
                     group={schoolGroup}
                     currentUserId={currentUserId}
                     myRole={mySchoolRole}
+                    myDisciplinas={myDisciplinas}
+                    onOpenNote={(noteId) => {
+                      setDeepItem({ tab: "notes", item: noteId })
+                      setSchoolTab("notes")
+                    }}
                     initialTestId={deepItem?.tab === "tests" ? deepItem.item : null}
                     onConsumeInitial={() => setDeepItem(null)}
                   />
@@ -901,8 +931,14 @@ function MessagesPageContent() {
                 isSchoolGroup={!!schoolView}
                 onLanguageChange={handleLanguageChange}
                 directRecipientId={directRecipientId}
-                disabled={tinaLoading}
-                placeholder={isTinaChat ? "Pergunte algo à Tina..." : "Digite sua mensagem..."}
+                disabled={tinaLoading || (schoolView && isGroupChat && !canSendHere)}
+                placeholder={
+                  isTinaChat
+                    ? "Pergunte algo à Tina..."
+                    : schoolView && isGroupChat && !canSendHere
+                      ? "Apenas coordenação e professores podem escrever aqui"
+                      : "Digite sua mensagem..."
+                }
                 replyingTo={isTinaChat ? null : replyingTo}
                 onCancelReply={() => setReplyingTo(null)}
                 conversationId={isTinaChat ? undefined : selectedConversation}

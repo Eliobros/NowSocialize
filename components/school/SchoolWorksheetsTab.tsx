@@ -13,6 +13,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Download, ExternalLink, FileText, Loader2, Plus, Trash2, Upload } from "lucide-react"
 import { createWorksheet, deleteWorksheet, fetchWorksheets, uploadSchoolFile } from "./api"
 import { SubjectSelect } from "./SubjectSelect"
+import { sameSubject } from "@/lib/schoolConstants"
 import { compressImage, isImageFile } from "./image"
 import { TurmaChips } from "./TurmaChips"
 import type { SchoolGroup, SchoolRole, SchoolWorksheet } from "./types"
@@ -21,9 +22,10 @@ interface SchoolWorksheetsTabProps {
   group: SchoolGroup
   currentUserId: string
   myRole?: SchoolRole
+  myDisciplinas?: string[]
 }
 
-export function SchoolWorksheetsTab({ group, myRole }: SchoolWorksheetsTabProps) {
+export function SchoolWorksheetsTab({ group, myRole, myDisciplinas = [] }: SchoolWorksheetsTabProps) {
   const [items, setItems] = useState<SchoolWorksheet[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -42,7 +44,10 @@ export function SchoolWorksheetsTab({ group, myRole }: SchoolWorksheetsTabProps)
   const [fError, setFError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const canPublish = myRole === "professor" || myRole === "coordenador"
+  // Só o professor desta disciplina nesta turma publica/apaga
+  const teaches = (disciplina: string) =>
+    myRole === "professor" && myDisciplinas.some((d) => sameSubject(d, disciplina))
+  const canPublish = myRole === "professor" && myDisciplinas.length > 0
 
   const load = async () => {
     setLoading(true)
@@ -187,7 +192,7 @@ export function SchoolWorksheetsTab({ group, myRole }: SchoolWorksheetsTabProps)
                       {w.autor?.[0]?.name ? ` · ${w.autor[0].name}` : ""}
                     </p>
                   </div>
-                  {canPublish && (
+                  {teaches(w.disciplina) && (
                     <Button
                       size="icon"
                       variant="ghost"
@@ -247,7 +252,7 @@ export function SchoolWorksheetsTab({ group, myRole }: SchoolWorksheetsTabProps)
           <div className="space-y-3">
             <div className="space-y-1">
               <Label>Disciplina</Label>
-              <SubjectSelect value={fDisciplina} onChange={setFDisciplina} />
+              <SubjectSelect value={fDisciplina} onChange={setFDisciplina} options={myDisciplinas} />
             </div>
             <div className="space-y-1">
               <Label>Título</Label>

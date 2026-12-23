@@ -22,6 +22,7 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [createdEmail, setCreatedEmail] = useState("")
+  const [joinedGroupId, setJoinedGroupId] = useState("")
 
   const router = useRouter()
 
@@ -55,9 +56,12 @@ export default function RegisterPage() {
       const data = await response.json()
       if (response.ok) {
         localStorage.setItem("token", data.token)
+        if (data.groupId) setJoinedGroupId(String(data.groupId))
         // Mostra o e-mail escolar gerado antes de redirecionar
         if (data.generatedEmail) {
           setCreatedEmail(data.generatedEmail)
+        } else if (data.groupId) {
+          router.push(`/messages?group=${data.groupId}`)
         } else {
           router.push("/register/interests")
         }
@@ -93,8 +97,13 @@ export default function RegisterPage() {
                 Você também pode acessar sua caixa de entrada no webmail usando este e-mail e a mesma senha.
               </p>
             </div>
-            <Button className="w-full" onClick={() => router.push("/register/interests")}>
-              Continuar para o SocializeNow
+            <Button
+              className="w-full"
+              onClick={() =>
+                router.push(joinedGroupId ? `/messages?group=${joinedGroupId}` : "/register/interests")
+              }
+            >
+              {joinedGroupId ? "Entrar na turma" : "Continuar para o SocializeNow"}
             </Button>
           </CardContent>
         </Card>
@@ -144,11 +153,11 @@ export default function RegisterPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="schoolCode">Código da Escola</Label>
+              <Label htmlFor="schoolCode" className="leading-tight break-words">Código da Escola ou Turma</Label>
               <Input
                 id="schoolCode"
                 type="text"
-                placeholder="Digite o código fornecido na escola"
+                placeholder="Ex: código da escola ou da turma"
                 value={formData.schoolCode}
                 onChange={(e) => setFormData({ ...formData, schoolCode: e.target.value })}
                 required

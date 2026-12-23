@@ -17,7 +17,13 @@ import {
   X,
   Check
 } from "lucide-react"
+import { getInitials, groupAvatarLabel } from "@/lib/turma-label"
 import { Group, User } from "@/types/message"
+
+// A API devolve também os metadados escolares (ausentes no tipo base)
+type GroupWithSchool = Group & {
+  school?: { kind?: string; turma?: string; ano?: string } | null
+}
 
 interface GroupInfoModalProps {
   open: boolean
@@ -32,7 +38,7 @@ export function GroupInfoModal({
   groupId, 
   currentUserId 
 }: GroupInfoModalProps) {
-  const [group, setGroup] = useState<Group | null>(null)
+  const [group, setGroup] = useState<GroupWithSchool | null>(null)
   const [loading, setLoading] = useState(true)
   const [isEditing, setIsEditing] = useState(false)
   const [editName, setEditName] = useState("")
@@ -235,10 +241,6 @@ export function GroupInfoModal({
     }
   }
 
-  const getInitials = (name: string) => {
-    return name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2)
-  }
-
   if (loading) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -272,7 +274,7 @@ export function GroupInfoModal({
               <Avatar className="h-20 w-20">
                 <AvatarImage src={group.avatar} alt={group.name} />
                 <AvatarFallback className="bg-blue-600 text-white text-2xl">
-                  {getInitials(group.name)}
+                  {groupAvatarLabel(group.name, group.school?.turma)}
                 </AvatarFallback>
               </Avatar>
 

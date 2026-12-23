@@ -10,18 +10,21 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { CalendarClock, CalendarPlus, Loader2, Map, Pencil, Trash2 } from "lucide-react"
-import { createTest, deleteTest, fetchTests, updateTest } from "./api"
+import { BookOpen, CalendarClock, CalendarPlus, FileText, Loader2, Map, Pencil, Trash2 } from "lucide-react"
+import { createTest, deleteTest, fetchNotes, fetchTests, fetchWorksheets, updateTest } from "./api"
 import { SubjectSelect } from "./SubjectSelect"
+import { sameSubject } from "@/lib/schoolConstants"
 import { TurmaChips } from "./TurmaChips"
-import type { SchoolGroup, SchoolRole, SchoolTest } from "./types"
+import type { SchoolGroup, SchoolNote, SchoolRole, SchoolTest, SchoolWorksheet } from "./types"
 
 interface SchoolTestsTabProps {
   group: SchoolGroup
   currentUserId: string
   myRole?: SchoolRole
+  myDisciplinas?: string[]
   initialTestId?: string | null
   onConsumeInitial?: () => void
+  onOpenNote?: (noteId: string) => void
 }
 
 function countdownLabel(iso: string, now: number): { text: string; past: boolean } {
@@ -56,7 +59,7 @@ function toInputValue(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-export function SchoolTestsTab({ group, initialTestId, onConsumeInitial, myRole }: SchoolTestsTabProps) {
+export function SchoolTestsTab({ group, initialTestId, onConsumeInitial, myRole, myDisciplinas = [], onOpenNote }: SchoolTestsTabProps) {
   const [tests, setTests] = useState<SchoolTest[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -76,7 +79,18 @@ export function SchoolTestsTab({ group, initialTestId, onConsumeInitial, myRole 
   const [fSaving, setFSaving] = useState(false)
   const [fError, setFError] = useState<string | null>(null)
 
-  const canManage = myRole === "professor" || myRole === "coordenador"
+  // Materiais vinculados (apontamentos/fichas da disciplina escolhida)
+  const [fNoteIds, setFNoteIds] = useState<string[]>([])
+  const [fSheetIds, setFSheetIds] = useState<string[]>([])
+  const [matNotes, setMatNotes] = useState<SchoolNote[]>([])
+  const [matSheets, setMatSheets] = useState<SchoolWorksheet[]>([])
+  const [matLoading, setMatLoading] = useState(false)
+  const [matError, setMatError] = useState<string | null>(null)
+
+  // Só o professor desta disciplina nesta turma marca/edita/apaga
+  const teaches = (disciplina: string) =>
+    myRole === "professor" && myDisciplinas.some((d) => sameSubject(d, disciplina))
+  const canManage = myRole === "professor" && myDisciplinas.length > 0
 
   const load = async () => {
     setLoading(true)
@@ -94,6 +108,50 @@ export function SchoolTestsTab({ group, initialTestId, onConsumeInitial, myRole 
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group._id])
+
+  // Materiais vinculáveis da disciplina escolhida no formulário
+  useEffect(() => {
+    if (!showForm || !fDisciplina.trim()) {
+      setMatNotes([])
+      setMatSheets([])
+      return
+    }
+    let cancelled = false
+    setMatLoading(true)
+    setMatError(null)
+    Promise.all([fetchNotes(group._id), fetchWorksheets(group._id)])
+      .then(([notes, sheets]) => {
+        if (cancelled) return
+        setMatNotes(
+          notes.filter(
+            (n) =>
+              sameSubject(n.disciplina, fDisciplina) &&
+              (n.status === "pendente" || n.status === "validado")
+          )
+        )
+        setMatSheets(sheets.filter((w) => sameSubject(w.disciplina, fDisciplina)))
+      })
+      .catch(() => {
+        if (!cancelled) setMatError("Não foi possível carregar os materiais desta disciplina")
+      })
+      .finally(() => {
+        if (!cancelled) setMatLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showForm, fDisciplina, group._id])
+
+  const onDisciplinaChange = (value: string) => {
+    setFDisciplina(value)
+    // Vínculos são da disciplina: trocar limpa a seleção
+    setFNoteIds([])
+    setFSheetIds([])
+  }
+
+  const toggleId = (list: string[], setList: (v: string[]) => void, id: string) =>
+    setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
 
   // Contagem regressiva viva (atualiza a cada minuto)
   useEffect(() => {
@@ -122,6 +180,9 @@ export function SchoolTestsTab({ group, initialTestId, onConsumeInitial, myRole 
     setFTemaDe("")
     setFTemaAte("")
     setFDescricao("")
+    setFNoteIds([])
+    setFSheetIds([])
+    setMatError(null)
     setFError(null)
     setShowForm(true)
   }
@@ -135,6 +196,9 @@ export function SchoolTestsTab({ group, initialTestId, onConsumeInitial, myRole 
     setFTemaDe(t.roteiro.temaDe)
     setFTemaAte(t.roteiro.temaAte)
     setFDescricao(t.descricao || "")
+    setFNoteIds(t.linkedNoteIds ?? (t.notasVinculadas || []).map((n) => n.id))
+    setFSheetIds(t.linkedWorksheetIds ?? (t.fichasVinculadas || []).map((w) => w.id))
+    setMatError(null)
     setFError(null)
     setShowForm(true)
   }
@@ -158,6 +222,8 @@ export function SchoolTestsTab({ group, initialTestId, onConsumeInitial, myRole 
         data: new Date(fData).toISOString(),
         roteiro: { temaDe: fTemaDe.trim(), temaAte: fTemaAte.trim() },
         descricao: fDescricao.trim(),
+        linkedNoteIds: fNoteIds,
+        linkedWorksheetIds: fSheetIds,
       }
       if (editing) {
         await updateTest(group._id, editing._id, payload)
@@ -231,7 +297,7 @@ export function SchoolTestsTab({ group, initialTestId, onConsumeInitial, myRole 
                       </p>
                     </div>
                     <div className="flex items-center gap-1 flex-shrink-0">
-                      {canManage && (
+                      {teaches(t.disciplina) && (
                         <>
                           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => openEdit(t)} title="Editar">
                             <Pencil className="h-4 w-4" />
@@ -263,6 +329,37 @@ export function SchoolTestsTab({ group, initialTestId, onConsumeInitial, myRole 
                     </p>
                   </div>
                   {t.descricao && <p className="text-sm text-muted-foreground">{t.descricao}</p>}
+                  {((t.notasVinculadas?.length || 0) > 0 || (t.fichasVinculadas?.length || 0) > 0) && (
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold text-muted-foreground">Materiais de estudo</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(t.notasVinculadas || []).map((n) => (
+                          <button
+                            key={`n-${n.id}`}
+                            type="button"
+                            onClick={() => onOpenNote?.(n.id)}
+                            className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium hover:border-primary/60 hover:text-primary transition-colors max-w-full"
+                            title={n.titulo}
+                          >
+                            <BookOpen className="h-3 w-3 flex-shrink-0" />
+                            <span className="truncate">{n.titulo}</span>
+                          </button>
+                        ))}
+                        {(t.fichasVinculadas || []).map((w) => (
+                          <button
+                            key={`w-${w.id}`}
+                            type="button"
+                            onClick={() => window.open(w.fileUrl, "_blank")}
+                            className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium hover:border-primary/60 hover:text-primary transition-colors max-w-full"
+                            title={w.titulo}
+                          >
+                            <FileText className="h-3 w-3 flex-shrink-0" />
+                            <span className="truncate">{w.titulo}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {t.turmas?.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {t.turmas.map((turma) => (
@@ -289,7 +386,7 @@ export function SchoolTestsTab({ group, initialTestId, onConsumeInitial, myRole 
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label>Disciplina</Label>
-                <SubjectSelect value={fDisciplina} onChange={setFDisciplina} />
+                <SubjectSelect value={fDisciplina} onChange={onDisciplinaChange} options={myDisciplinas} />
               </div>
               <div className="space-y-1">
                 <Label>Data</Label>
@@ -311,6 +408,79 @@ export function SchoolTestsTab({ group, initialTestId, onConsumeInitial, myRole 
               </div>
             </div>
             <TurmaChips value={fTurmas} onChange={setFTurmas} label="Turmas abrangidas" />
+            {fDisciplina.trim() && (
+              <div className="space-y-2 rounded-lg border border-border p-3">
+                <p className="text-xs font-semibold">Materiais de estudo (opcional)</p>
+                {matLoading && (
+                  <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />A carregar materiais...
+                  </p>
+                )}
+                {matError && <p className="text-xs text-destructive">{matError}</p>}
+                {!matLoading && !matError && (
+                  <>
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
+                        <BookOpen className="h-3 w-3" />Apontamentos
+                      </p>
+                      {matNotes.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">Sem apontamentos desta disciplina.</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {matNotes.map((n) => {
+                            const on = fNoteIds.includes(n._id)
+                            return (
+                              <button
+                                key={n._id}
+                                type="button"
+                                onClick={() => toggleId(fNoteIds, setFNoteIds, n._id)}
+                                className={`rounded-full px-2.5 py-1 text-[11px] font-medium border transition-colors max-w-full truncate ${
+                                  on
+                                    ? "bg-primary text-primary-foreground border-primary"
+                                    : "bg-background text-muted-foreground border-border hover:border-primary/50"
+                                }`}
+                                title={n.titulo}
+                              >
+                                {n.titulo}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
+                        <FileText className="h-3 w-3" />Fichas
+                      </p>
+                      {matSheets.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">Sem fichas desta disciplina.</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {matSheets.map((w) => {
+                            const on = fSheetIds.includes(w._id)
+                            return (
+                              <button
+                                key={w._id}
+                                type="button"
+                                onClick={() => toggleId(fSheetIds, setFSheetIds, w._id)}
+                                className={`rounded-full px-2.5 py-1 text-[11px] font-medium border transition-colors max-w-full truncate ${
+                                  on
+                                    ? "bg-primary text-primary-foreground border-primary"
+                                    : "bg-background text-muted-foreground border-border hover:border-primary/50"
+                                }`}
+                                title={w.titulo}
+                              >
+                                {w.titulo}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             <div className="space-y-1">
               <Label>Descrição (opcional)</Label>
               <Textarea value={fDescricao} onChange={(e) => setFDescricao(e.target.value)} rows={2} maxLength={1000} />

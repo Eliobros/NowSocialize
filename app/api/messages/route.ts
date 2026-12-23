@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
 import cloudinary from "@/lib/cloudinary"
 import { emitNewMessage } from "@/lib/socket-relay"
+import { canSendInSchoolGroup } from "@/utils/schoolPermissions"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -102,6 +103,28 @@ export async function POST(request: NextRequest) {
     })
 
     if (!conversation) return NextResponse.json({ error: "Conversa não encontrada" }, { status: 404 })
+
+    // Grupo: o remetente tem de ser membro; em grupo-escola, só
+    // coordenação/gestão e professores escrevem (o resto lê)
+    if (conversation.type === "group" && conversation.groupId) {
+      const group = await db.collection("groups").findOne({
+        _id: new ObjectId(conversation.groupId),
+      })
+      if (group) {
+        const member = (group.members || []).find(
+          (m: any) => String(m.userId) === String(user.userId)
+        )
+        if (!member) {
+          return NextResponse.json({ error: "Você não é membro deste grupo" }, { status: 403 })
+        }
+        if (group.school?.kind === "escola") {
+          const canSend = canSendInSchoolGroup(user.userId, group as any)
+          if (!canSend.allowed) {
+            return NextResponse.json({ error: canSend.reason }, { status: 403 })
+          }
+        }
+      }
+    }
 
     const originalText = content.trim()
     let finalContent = originalText

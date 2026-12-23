@@ -4,7 +4,8 @@ import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
 import { notifyUser } from "@/lib/push"
-import { canManageTeste, isSchoolGroupMember } from "@/utils/schoolPermissions"
+import { canManageTeste, getSchoolRole, isSchoolGroupMember } from "@/utils/schoolPermissions"
+import { resolveTestLinks, validateTestLinks } from "@/utils/testLinks"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -84,11 +85,18 @@ export async function GET(
     const disciplinaFilter = searchParams.get("disciplina")
     if (disciplinaFilter) match.disciplina = disciplinaFilter
 
-    const tests = await db
+    const rawTests = await db
       .collection("school_tests")
       .find(match)
       .sort({ data: 1 })
       .toArray()
+
+    // Materiais vinculados já resolvidos (apagados/invisíveis são omitidos)
+    const role = getSchoolRole(user.userId, group as any)
+    const tests = await resolveTestLinks(db, rawTests, {
+      userId: String(user.userId),
+      canSeeDrafts: role === "professor" || role === "coordenador",
+    })
 
     return NextResponse.json({ tests })
   } catch (error) {
@@ -98,7 +106,7 @@ export async function GET(
 }
 
 // ==========================================
-// MARCAR TESTE (professor/coordenador) + notifica as turmas
+// MARCAR TESTE (professor desta disciplina nesta turma) + notifica as turmas
 // ==========================================
 export async function POST(
   request: NextRequest,
@@ -116,7 +124,7 @@ export async function POST(
     }
 
     const body = await request.json()
-    const { disciplina, turmas, titulo, data, roteiro, descricao } = body
+    const { disciplina, turmas, titulo, data, roteiro, descricao, linkedNoteIds, linkedWorksheetIds } = body
 
     if (!disciplina || !titulo || !data) {
       return NextResponse.json(
@@ -142,9 +150,20 @@ export async function POST(
       return NextResponse.json({ error: "Grupo não encontrado" }, { status: 404 })
     }
 
-    const canManage = canManageTeste(user.userId, group as any)
+    const canManage = canManageTeste(user.userId, group as any, String(disciplina).trim())
     if (!canManage.allowed) {
       return NextResponse.json({ error: canManage.reason }, { status: 403 })
+    }
+
+    const links = await validateTestLinks(
+      db,
+      group,
+      String(disciplina).trim(),
+      linkedNoteIds,
+      linkedWorksheetIds
+    )
+    if (!links.ok) {
+      return NextResponse.json({ error: links.reason }, { status: 400 })
     }
 
     const targetTurmas: string[] =
@@ -166,6 +185,8 @@ export async function POST(
         temaAte: String(roteiro.temaAte),
       },
       descricao: descricao ? String(descricao) : "",
+      linkedNoteIds: links.noteIds.map((id) => id.toString()),
+      linkedWorksheetIds: links.worksheetIds.map((id) => id.toString()),
       criadoPor: new ObjectId(user.userId),
       createdAt: now,
       updatedAt: now,

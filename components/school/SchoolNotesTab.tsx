@@ -81,7 +81,6 @@ export function SchoolNotesTab({
 
   const isEscrivao = myRole === "escrivao"
   const isProfessor = myRole === "professor"
-  const isPrivileged = myRole === "professor" || myRole === "coordenador"
 
   const load = async () => {
     setLoading(true)
@@ -176,7 +175,7 @@ export function SchoolNotesTab({
 
   const canEditDetail =
     detail &&
-    (detail.autorEscrivaoId === currentUserId || isPrivileged)
+    (isEscrivao && detail.autorEscrivaoId === currentUserId)
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -482,7 +481,7 @@ export function SchoolNotesTab({
       </Dialog>
 
       {/* Editor */}
-      {(isEscrivao || isPrivileged) && (
+      {isEscrivao && (
         <NoteEditor
           open={showEditor}
           onOpenChange={setShowEditor}
