@@ -40,9 +40,12 @@ export interface Message {
   }
   conversationId?: string
   groupId?: string
+  /** Resposta da Tina em grupo: `sender` guarda quem mencionou, mas a bolha aparece como Tina IA. */
+  isTina?: boolean
   replyTo?: {
     _id: string
     content: string
+    isTina?: boolean
     sender: {
       _id: string
       name: string

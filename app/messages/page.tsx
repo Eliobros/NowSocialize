@@ -456,10 +456,23 @@ function MessagesPageContent() {
         body: JSON.stringify({ message: content, conversationId, senderName: currentUser?.name })
       })
       const data = await response.json()
-      if (data.response) {
-        // Send Tina's reply as a system-like message via the normal send endpoint
-        await sendMessage(conversationId, `🤖 Tina: ${data.response}`)
-        await fetchMessages(conversationId)
+      if (data.message) {
+        // O servidor já guardou e emitiu a resposta como Tina; o
+        // addMessage deduplica o eco do socket pelo _id.
+        addMessage(data.message)
+        await fetchConversations()
+      } else if (data.response) {
+        // Fallback: se o servidor não conseguiu guardar, mostra na mesma a
+        // resposta como Tina (só neste cliente).
+        addMessage({
+          _id: `tina-grp-${Date.now()}`,
+          content: data.response,
+          isTina: true,
+          sender: TINA_SENDER,
+          conversationId,
+          createdAt: new Date().toISOString(),
+          read: true,
+        })
         await fetchConversations()
       }
     } catch (err) {

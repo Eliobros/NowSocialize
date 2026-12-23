@@ -6,11 +6,18 @@ import { Button } from "@/components/ui/button"
 import { Phone, Video, Info, ArrowDown, ArrowLeft, MessageCircle, Languages, Check, CheckCheck } from "lucide-react"
 import { Message, Conversation } from "@/types/message"
 import { VoicePlayer } from "@/components/messages/VoicePlayer"
+import { renderMarkdown } from "@/components/school/markdown"
 
 const REACTION_EMOJIS = ["❤️", "😂", "😮", "😢", "😡"]
 
 const TINA_ID = "tina-ia"
 const SYSTEM_ID = "socializenow-system"
+
+const TINA_SENDER = { _id: TINA_ID, name: "Tina IA", avatar: "/tina.png" }
+
+// Respostas antigas da Tina em grupo foram guardadas como mensagem normal
+// do utilizador com este prefixo no texto; as novas levam `isTina: true`.
+const TINA_GROUP_PREFIX_RE = /^🤖\s*Tina:\s*/i
 
 const PARTICIPANT_COLORS = [
   "#8b5cf6",
@@ -114,6 +121,16 @@ export function ChatWindow({
       .toUpperCase()
       .slice(0, 2)
   }
+
+  // A mensagem da Tina em grupo guarda em `sender` quem a mencionou (para o
+  // histórico e os recibos continuarem válidos), mas aparece como Tina IA.
+  const isTinaMessage = (m: Message, group: boolean) =>
+    m.sender._id === TINA_ID ||
+    m.isTina === true ||
+    (group && TINA_GROUP_PREFIX_RE.test(m.originalContent || m.content || ""))
+
+  const getDisplaySender = (m: Message, group: boolean) =>
+    isTinaMessage(m, group) ? TINA_SENDER : m.sender
 
   const formatTime = (dateString: string) => {
     const date = new Date(dateString)
@@ -317,8 +334,9 @@ export function ChatWindow({
                 new Date(messages[index - 1].createdAt).getDate() !==
                   new Date(message.createdAt).getDate()
 
-              const isMe = message.sender._id === currentUserId
-              const isTina = message.sender._id === TINA_ID
+              const isTina = isTinaMessage(message, isGroup)
+              const displaySender = getDisplaySender(message, isGroup)
+              const isMe = !isTina && message.sender._id === currentUserId
               const isSystem = message.sender._id === SYSTEM_ID
               const isColoredBubble = isMe || isTina || isSystem
               const senderColor = isGroup && !isMe && !isTina && !isSystem
@@ -326,13 +344,20 @@ export function ChatWindow({
                 : null
               const showAvatar = !isMe && (
                 index === messages.length - 1 ||
-                messages[index + 1]?.sender._id !== message.sender._id ||
+                !messages[index + 1] ||
+                getDisplaySender(messages[index + 1], isGroup)._id !== displaySender._id ||
                 new Date(messages[index + 1]?.createdAt).getDate() !== new Date(message.createdAt).getDate()
               )
 
               const reactionCounts = getReactionCounts(message.reactions)
               const hasTranslation = message.originalContent && message.originalContent !== message.content
               const showingOriginal = showOriginal.has(message._id)
+              const rawText = isMe
+                ? (message.originalContent || message.content)
+                : (hasTranslation && !showingOriginal ? message.content : (message.originalContent || message.content))
+              const displayText = isTina && isGroup
+                ? rawText.replace(TINA_GROUP_PREFIX_RE, "")
+                : rawText
 
               return (
                 <div key={message._id}>
@@ -343,24 +368,24 @@ export function ChatWindow({
                       </span>
                     </div>
                   )}
-                  <div className={`flex items-end gap-1.5 mb-0.5 ${isMe ? "justify-end" : "justify-start"}`}>
+                  <div className={`flex w-full min-w-0 break-words items-end gap-1.5 mb-0.5 ${isMe ? "justify-end" : "justify-start"}`}>
                     {!isMe && (
                       <div className="w-7 flex-shrink-0">
                         {showAvatar && (
                           <Avatar className="h-7 w-7">
-                            {message.sender.avatar && (
-                              <AvatarImage src={message.sender.avatar} alt={message.sender.name} />
+                            {displaySender.avatar && (
+                              <AvatarImage src={displaySender.avatar} alt={displaySender.name} />
                             )}
                             <AvatarFallback className="bg-primary text-primary-foreground text-[10px]">
-                              {getInitials(message.sender.name)}
+                              {getInitials(displaySender.name)}
                             </AvatarFallback>
                           </Avatar>
                         )}
                       </div>
                     )}
-                    <div className="relative max-w-[82%] min-w-0 break-words">
+                    <div className="relative max-w-[82%] sm:max-w-[75%] min-w-0 break-words">
                       <div
-                        className={`px-3 py-2 shadow-sm ${
+                        className={`px-3 py-2 shadow-sm min-w-0 break-words overflow-hidden ${
                           isMe
                             ? "bg-gradient-to-br from-indigo-500 to-violet-600 text-white rounded-2xl rounded-br-md"
                             : isTina
@@ -374,8 +399,8 @@ export function ChatWindow({
                         style={senderColor ? { backgroundColor: `${senderColor}1A`, borderColor: `${senderColor}40` } : undefined}
                       >
                         {isGroup && !isMe && (
-                          <p className="text-[11px] font-semibold mb-0.5" style={{ color: senderColor || "var(--primary)" }}>
-                            {message.sender.name}
+                          <p className="text-[11px] font-semibold mb-0.5" style={{ color: isTina ? "rgba(255,255,255,0.92)" : senderColor || "var(--primary)" }}>
+                            {displaySender.name}
                           </p>
                         )}
                         {message.replyTo && (
@@ -383,10 +408,12 @@ export function ChatWindow({
                             isColoredBubble ? "border-white/40 bg-white/10" : "border-primary/40 bg-primary/5"
                           }`}>
                             <p className={`text-[10px] font-semibold ${isColoredBubble ? "text-white/80" : "text-primary"}`}>
-                              {message.replyTo.sender.name}
+                              {message.replyTo.isTina ? "Tina IA" : message.replyTo.sender.name}
                             </p>
                             <p className={`text-[11px] truncate ${isColoredBubble ? "text-white/70" : "text-muted-foreground"}`}>
-                              {message.replyTo.content}
+                              {message.replyTo.isTina || isGroup
+                                ? message.replyTo.content.replace(TINA_GROUP_PREFIX_RE, "")
+                                : message.replyTo.content}
                             </p>
                           </div>
                         )}
@@ -408,20 +435,16 @@ export function ChatWindow({
                         )}
 
                         {message.content && (
-  <p className="text-sm break-words leading-relaxed">
-    
-    {isMe 
-  ? (message.originalContent || message.content) 
-  : (hasTranslation && !showingOriginal ? message.content : (message.originalContent || message.content))
-}
-  </p>
-)}
-
-
-
-
+                          isTina ? (
+                            <div className="text-sm leading-relaxed min-w-0 break-words overflow-hidden">
+                              {renderMarkdown(displayText)}
+                            </div>
+                          ) : (
+                            <p className="text-sm break-words leading-relaxed">{displayText}</p>
+                          )
+                        )}
                         {/* Translation indicator */}
-                        {hasTranslation && !isMe && (
+                        {hasTranslation && !isMe && !isTina && (
                           <button
                             onClick={() => toggleOriginal(message._id)}
                             className={`flex items-center gap-1 mt-1 text-[10px] ${

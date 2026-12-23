@@ -99,6 +99,7 @@ export async function GET(
         {
           $project: {
             content: 1,
+            isTina: 1,
 	    originalContent: 1,
             image: 1,
             audioUrl: 1,
@@ -120,6 +121,7 @@ export async function GET(
                 then: {
                   _id: "$replyToData._id",
                   content: "$replyToData.content",
+                  isTina: "$replyToData.isTina",
                   sender: {
                     _id: "$replyToSender._id",
                     name: "$replyToSender.name",

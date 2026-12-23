@@ -1,5 +1,5 @@
 // components/school/markdown.tsx - Markdown enxuto das respostas da Tina
-// (títulos, listas, negrito e itálico — sem dependência externa)
+// (títulos, listas, citações, negrito e itálico — sem dependência externa)
 import { Fragment, type ReactNode } from "react"
 
 // Mantém só o 1º aviso "aguarda revisão" (o do servidor) e corta repetições
@@ -70,6 +70,26 @@ export function renderMarkdown(text: string): ReactNode[] {
         </p>
       )
       i++
+      continue
+    }
+
+    // > citações (linhas consecutivas viram um bloco só, como as listas)
+    if (/^>\s?/.test(t)) {
+      const quoted: string[] = []
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        quoted.push(lines[i].trim().replace(/^>\s?/, ""))
+        i++
+      }
+      const key = `q${k++}`
+      nodes.push(
+        <blockquote key={key} className="border-l-2 border-current pl-2.5 my-1.5 italic opacity-90">
+          {quoted.map((line, j) => (
+            <p key={j} className={j > 0 ? "mt-1" : undefined}>
+              {renderInline(line, `${key}-${j}`)}
+            </p>
+          ))}
+        </blockquote>
+      )
       continue
     }
 
