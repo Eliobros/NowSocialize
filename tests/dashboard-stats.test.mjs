@@ -7,6 +7,7 @@ import {
   deltaPct,
   engagementPerPost,
   fillDailySeries,
+  mongoDateExpr,
 } from "../lib/dashboard-stats.mjs"
 
 test("countLikes usa o número atual sem o tratar como array", () => {
@@ -36,6 +37,16 @@ test("deltaPct compara com o período anterior real", () => {
 test("engagementPerPost é interações por post, não posts por usuário", () => {
   assert.equal(engagementPerPost(50, 10), 5)
   assert.equal(engagementPerPost(10, 0), 0)
+})
+
+test("mongoDateExpr usa $convert tolerante, nunca $dateFromString com argumento errado", () => {
+  assert.deepEqual(mongoDateExpr("$lastSeen"), {
+    $convert: { input: "$lastSeen", to: "date", onError: null, onNull: null },
+  })
+  assert.deepEqual(mongoDateExpr("$createdAt"), {
+    $convert: { input: "$createdAt", to: "date", onError: null, onNull: null },
+  })
+  assert.equal(JSON.stringify(mongoDateExpr("$createdAt")).includes("dateFromString"), false)
 })
 
 test("fillDailySeries preenche dias sem dados com zero", () => {

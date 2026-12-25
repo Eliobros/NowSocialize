@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server"
 import clientPromise from "@/lib/mongodb"
 import { isAdminAuthorized } from "@/lib/adminAuth"
 // @ts-ignore - módulo JS partilhado com o teste em tests/dashboard-stats.test.mjs
-import { countLikes, countShares, deltaPct, engagementPerPost, fillDailySeries } from "@/lib/dashboard-stats.mjs"
+import { countLikes, countShares, deltaPct, engagementPerPost, fillDailySeries, mongoDateExpr } from "@/lib/dashboard-stats.mjs"
 
 const RANGES: Record<string, number | null> = {
   today: 1,
@@ -33,21 +33,12 @@ function userDto(user: any) {
   }
 }
 
-// Converte campos de data guardados como Date ou string ISO para Date.
-const asDateExpr = (field: string) => ({
-  $cond: [
-    { $eq: [{ $type: field }, "string"] },
-    { $dateFromString: { date: field } },
-    field,
-  ],
-})
-
 async function countSince(collection: any, field: string, start: Date, end?: Date) {
   const match: Record<string, unknown> = { parsed: { $gte: start } }
   if (end) match.parsed = { $gte: start, $lt: end }
   const rows = await collection
     .aggregate([
-      { $addFields: { parsed: asDateExpr(`$${field}`) } },
+      { $addFields: { parsed: mongoDateExpr(`$${field}`) } },
       { $match: match },
       { $count: "total" },
     ])
@@ -58,7 +49,7 @@ async function countSince(collection: any, field: string, start: Date, end?: Dat
 async function dailyCounts(collection: any, start: Date) {
   const rows = await collection
     .aggregate([
-      { $addFields: { parsed: asDateExpr("$createdAt") } },
+      { $addFields: { parsed: mongoDateExpr("$createdAt") } },
       { $match: { parsed: { $gte: start } } },
       {
         $group: {
@@ -146,7 +137,7 @@ export async function GET(req: NextRequest) {
         .toArray(),
       users
         .aggregate([
-          { $addFields: { parsedSeen: asDateExpr("$lastSeen") } },
+          { $addFields: { parsedSeen: mongoDateExpr("$lastSeen") } },
           { $match: { parsedSeen: { $gte: activeStart } } },
           { $count: "total" },
         ])
