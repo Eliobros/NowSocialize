@@ -65,7 +65,7 @@ export function renderMarkdown(text: string): ReactNode[] {
     if (heading) {
       const key = `h${k++}`
       nodes.push(
-        <p key={key} className="font-semibold mt-2 first:mt-0">
+        <p key={key} className="font-semibold mt-2 first:mt-0 min-w-0 max-w-full [overflow-wrap:anywhere]">
           {renderInline(heading[1], key)}
         </p>
       )
@@ -82,9 +82,9 @@ export function renderMarkdown(text: string): ReactNode[] {
       }
       const key = `q${k++}`
       nodes.push(
-        <blockquote key={key} className="border-l-2 border-current pl-2.5 my-1.5 italic opacity-90">
+        <blockquote key={key} className="border-l-2 border-current pl-2.5 my-1.5 italic opacity-90 min-w-0 max-w-full [overflow-wrap:anywhere]">
           {quoted.map((line, j) => (
-            <p key={j} className={j > 0 ? "mt-1" : undefined}>
+            <p key={j} className={`${j > 0 ? "mt-1" : ""} min-w-0 max-w-full [overflow-wrap:anywhere]`}>
               {renderInline(line, `${key}-${j}`)}
             </p>
           ))}
@@ -102,9 +102,9 @@ export function renderMarkdown(text: string): ReactNode[] {
       }
       const key = `ul${k++}`
       nodes.push(
-        <ul key={key} className="list-disc pl-5 space-y-0.5 my-1">
+        <ul key={key} className="list-disc pl-5 space-y-0.5 my-1 min-w-0 max-w-full">
           {items.map((item, j) => (
-            <li key={j}>{renderInline(item, `${key}-${j}`)}</li>
+            <li key={j} className="min-w-0 max-w-full [overflow-wrap:anywhere]">{renderInline(item, `${key}-${j}`)}</li>
           ))}
         </ul>
       )
@@ -120,9 +120,9 @@ export function renderMarkdown(text: string): ReactNode[] {
       }
       const key = `ol${k++}`
       nodes.push(
-        <ol key={key} className="list-decimal pl-5 space-y-0.5 my-1">
+        <ol key={key} className="list-decimal pl-5 space-y-0.5 my-1 min-w-0 max-w-full">
           {items.map((item, j) => (
-            <li key={j}>{renderInline(item, `${key}-${j}`)}</li>
+            <li key={j} className="min-w-0 max-w-full [overflow-wrap:anywhere]">{renderInline(item, `${key}-${j}`)}</li>
           ))}
         </ol>
       )
@@ -131,7 +131,7 @@ export function renderMarkdown(text: string): ReactNode[] {
 
     const key = `p${k++}`
     nodes.push(
-      <p key={key} className="mt-1.5 first:mt-0">
+      <p key={key} className="mt-1.5 first:mt-0 min-w-0 max-w-full [overflow-wrap:anywhere]">
         {renderInline(t, key)}
       </p>
     )

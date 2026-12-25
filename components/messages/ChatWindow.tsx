@@ -214,12 +214,12 @@ export function ChatWindow({
   const groupInfo = isGroup ? (conversation as any).groupInfo : null
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+    <div className="flex flex-col flex-1 min-h-0 min-w-0 w-full max-w-full overflow-hidden">
       {/* Header (grupos escolares usam o SchoolTabs em vez deste) */}
       {!hideHeader && (
-      <div className="border-b border-border bg-card px-3 py-2.5 flex-shrink-0 z-10">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+      <div className="border-b border-border bg-card px-3 py-2.5 flex-shrink-0 z-10 w-full max-w-full min-w-0">
+        <div className="flex items-center justify-between gap-2 min-w-0 w-full max-w-full">
+          <div className="flex items-center gap-3 min-w-0">
             {onBack && (
               <Button variant="ghost" size="sm" className="lg:hidden h-8 w-8 p-0 rounded-full" onClick={onBack}>
                 <ArrowLeft className="h-5 w-5" />
@@ -250,11 +250,11 @@ export function ChatWindow({
                 <div className="absolute -bottom-0 -right-0 w-3 h-3 bg-emerald-500 border-2 border-card rounded-full"></div>
               )}
             </div>
-            <div>
-              <p className="font-semibold text-foreground text-sm">
+            <div className="min-w-0">
+              <p className="font-semibold text-foreground text-sm truncate">
                 {isGroup ? groupInfo?.name || "Grupo" : otherParticipant?.name || "Usuário"}
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground truncate">
                 {isGroup 
                   ? `${groupInfo?.memberCount || 0} membros`
                   : otherParticipant?.isOnline 
@@ -264,7 +264,7 @@ export function ChatWindow({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 flex-shrink-0">
             {!isGroup && onCall && (
               <>
                 <Button variant="ghost" size="sm" className="h-9 w-9 p-0 rounded-full text-muted-foreground hover:text-primary" onClick={() => onCall("audio")}>
@@ -321,13 +321,13 @@ export function ChatWindow({
       )}
 
       {/* Messages */}
-      <div className="flex-1 min-h-0 overflow-hidden relative bg-muted/20">
+      <div className="flex-1 min-h-0 min-w-0 w-full max-w-full overflow-hidden relative bg-muted/20">
         <div
           className="h-full w-full max-w-full overflow-y-auto overflow-x-hidden px-3 py-3"
           onScroll={onScroll}
           style={{ scrollBehavior: isUserScrolling ? "auto" : "smooth" }}
         >
-          <div className="space-y-1 min-h-full flex flex-col justify-end">
+          <div className="space-y-1 min-h-full flex flex-col justify-end w-full max-w-full min-w-0">
             {messages.map((message, index) => {
               const showTimestamp =
                 index === 0 ||
@@ -360,7 +360,7 @@ export function ChatWindow({
                 : rawText
 
               return (
-                <div key={message._id}>
+                <div key={message._id} className="w-full max-w-full min-w-0">
                   {showTimestamp && (
                     <div className="text-center my-4">
                       <span className="text-[11px] text-muted-foreground bg-muted px-3 py-1 rounded-full">
@@ -436,11 +436,11 @@ export function ChatWindow({
 
                         {message.content && (
                           isTina ? (
-                            <div className="text-sm leading-relaxed min-w-0 break-words overflow-hidden">
+                            <div className="text-sm leading-relaxed min-w-0 max-w-full break-words [overflow-wrap:anywhere] overflow-hidden">
                               {renderMarkdown(displayText)}
                             </div>
                           ) : (
-                            <p className="text-sm break-words leading-relaxed">{displayText}</p>
+                            <p className="text-sm break-words [overflow-wrap:anywhere] leading-relaxed min-w-0 max-w-full">{displayText}</p>
                           )
                         )}
                         {/* Translation indicator */}
@@ -544,7 +544,7 @@ export function ChatWindow({
               )
             })}
             {typingUsers.length > 0 && (
-              <div className="flex items-center gap-1.5 mb-0.5 px-1">
+              <div className="flex items-center gap-1.5 mb-0.5 px-1 w-full max-w-full min-w-0">
                 <div className="bg-card border border-border rounded-2xl rounded-bl-md px-3 py-2">
                   <p className="text-xs text-muted-foreground italic">
                     {typingUsers.length === 1

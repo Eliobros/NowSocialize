@@ -731,8 +731,8 @@ function MessagesPageContent() {
       <div className="hidden lg:block flex-shrink-0">
         <Navbar />
       </div>
-      <div className="flex-1 min-h-0 flex flex-col sm:container sm:mx-auto sm:px-4 sm:py-6 sm:max-w-6xl overflow-hidden">
-        <div className="flex flex-1 min-h-0 overflow-hidden sm:rounded-xl sm:border border-border sm:shadow-sm">
+      <div className="flex-1 min-h-0 min-w-0 w-full flex flex-col sm:container sm:mx-auto sm:px-4 sm:py-6 sm:max-w-6xl overflow-hidden">
+        <div className="flex flex-1 min-h-0 min-w-0 w-full max-w-full overflow-hidden sm:rounded-xl sm:border border-border sm:shadow-sm">
           {/* Sidebar - Conversation List */}
           <div className={`w-full lg:w-[380px] lg:min-w-[380px] border-r border-border bg-card flex flex-col ${selectedConversation ? 'hidden lg:flex' : 'flex'}`}>
             {/* Header */}
@@ -857,7 +857,7 @@ function MessagesPageContent() {
           </div>
 
           {/* Main - Chat Window */}
-          <div className={`flex-1 flex flex-col min-h-0 bg-background ${!selectedConversation ? 'hidden lg:flex' : 'flex'}`}>
+          <div className={`flex-1 flex flex-col min-h-0 min-w-0 w-full max-w-full bg-background ${!selectedConversation ? 'hidden lg:flex' : 'flex'}`}>
             {schoolView && schoolGroup && (
               <SchoolTabs
                 group={schoolGroup}

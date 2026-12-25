@@ -155,7 +155,7 @@ export function MessageInput({
   const showLangs = !isSchoolGroup && !!onLanguageChange
 
   return (
-    <div className="border-t border-border bg-card w-full max-w-full px-2 py-2.5 flex-shrink-0 relative z-10">
+    <div className="border-t border-border bg-card w-full max-w-full min-w-0 px-2 py-2.5 flex-shrink-0 relative z-10">
       {imagePreview && (
         <div className="mb-2">
           <div className="relative inline-block">
@@ -210,7 +210,7 @@ export function MessageInput({
       )}
 
       {!showAudioRecorder && (
-        <form onSubmit={handleSubmit} className="flex items-center gap-1.5 w-full max-w-full">
+        <form onSubmit={handleSubmit} className="flex items-center gap-1.5 w-full max-w-full min-w-0">
           <input
             ref={fileInputRef}
             type="file"
@@ -348,7 +348,7 @@ export function MessageInput({
               value={message}
               onChange={handleMessageChange}
               placeholder={placeholder}
-              className="rounded-full bg-muted/50 border-0 focus-visible:ring-1"
+              className="rounded-full bg-muted/50 border-0 focus-visible:ring-1 min-w-0 w-full"
               disabled={disabled || sending}
             />
           </div>
