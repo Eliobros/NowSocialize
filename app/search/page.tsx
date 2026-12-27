@@ -3,6 +3,7 @@
 import type React from "react"
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { Navbar } from "@/components/navbar"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -208,21 +209,23 @@ export default function SearchPage() {
           <div className="bg-white dark:bg-zinc-900 divide-y divide-gray-100 dark:divide-zinc-800">
             {users.map((user) => (
               <div key={user._id} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-zinc-800 transition">
-                <Avatar className="h-12 w-12 shrink-0 rounded-full border border-gray-200">
-                  <AvatarImage src={user.avatar || "/placeholder.svg"} alt={user.name} className="object-cover" />
-                  <AvatarFallback className="bg-blue-600 text-white">
-                    {getInitials(user.name)}
-                  </AvatarFallback>
-                </Avatar>
+                <Link href={`/profile/${user._id}`} aria-label={`Ver perfil de ${user.name}`} className="flex min-w-0 flex-1 items-center gap-3">
+                  <Avatar className="h-12 w-12 shrink-0 rounded-full border border-gray-200">
+                    <AvatarImage src={user.avatar || "/placeholder.svg"} alt={user.name} className="object-cover" />
+                    <AvatarFallback className="bg-blue-600 text-white">
+                      {getInitials(user.name)}
+                    </AvatarFallback>
+                  </Avatar>
 
-                <div className="flex-1 min-w-0">
-                  <p className="flex items-center gap-1 text-sm font-semibold text-gray-900 dark:text-zinc-50 truncate">
-                    <span className="truncate">{user.name}</span>
-                    {user.isVerified && <VerifiedBadge type={(user.badgeType as any) || "verificado"} size={14} />}
-                  </p>
-                  {user.username && <p className="text-xs text-gray-500 truncate">@{user.username}</p>}
-                  {user.bio && <p className="text-xs text-gray-400 truncate mt-0.5">{user.bio}</p>}
-                </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="flex items-center gap-1 text-sm font-semibold text-gray-900 dark:text-zinc-50 truncate">
+                      <span className="truncate">{user.name}</span>
+                      {user.isVerified && <VerifiedBadge type={(user.badgeType as any) || "verificado"} size={14} />}
+                    </p>
+                    {user.username && <p className="text-xs text-gray-500 truncate">@{user.username}</p>}
+                    {user.bio && <p className="text-xs text-gray-400 truncate mt-0.5">{user.bio}</p>}
+                  </div>
+                </Link>
 
                 <div className="flex items-center gap-2 shrink-0">
                   {user.isFollowing ? (
