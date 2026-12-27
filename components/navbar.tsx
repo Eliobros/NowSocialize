@@ -24,7 +24,8 @@ interface NavItem {
   isCreate?: boolean
 }
 
-export function Navbar() {
+export function Navbar({ variant = "default" }: { variant?: "default" | "immersive" }) {
+  const immersive = variant === "immersive"
   const pathname = usePathname()
   const [user, setUser] = useState<UserData | null>(null)
   const [loadingUser, setLoadingUser] = useState(true)
@@ -86,11 +87,11 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full bg-background border-b border-border shadow-sm">
+      <header className={immersive ? "fixed top-0 left-0 right-0 z-20 w-full bg-transparent" : "sticky top-0 z-40 w-full bg-background border-b border-border shadow-sm"}>
         <div className="container mx-auto h-16 flex items-center justify-between px-4 md:px-6">
-          <Link href="/feed" className="flex items-center gap-3 font-bold text-xl">
-            <img src="/soocializenow.png" alt="SocializeNow Logo" className="h-10 w-10 rounded-full object-cover" />
-            <span className="text-blue-600">SocializeNow</span>
+          <Link href="/feed" className={`flex items-center gap-2.5 font-bold text-xl ${immersive ? "text-white drop-shadow-lg" : ""}`}>
+            <img src="/soocializenow.png" alt="SocializeNow Logo" className={`${immersive ? "h-9 w-9" : "h-10 w-10"} rounded-full object-cover`} />
+            <span className={immersive ? "text-white" : "text-blue-600"}>SocializeNow</span>
           </Link>
 
           {/* Desktop Navigation */}
@@ -100,22 +101,30 @@ export function Navbar() {
                 <button
                   key={item.label}
                   onClick={() => setMenuOpen(true)}
-                  className={`flex items-center gap-2 text-sm font-medium transition-colors hover:text-primary ${
-                    isCreateActive ? "text-primary" : "text-muted-foreground"
+                  className={`flex items-center gap-2 text-sm font-medium transition-colors ${
+                    immersive
+                      ? isCreateActive
+                        ? "text-white drop-shadow-lg"
+                        : "text-white/70 hover:text-white"
+                      : `hover:text-primary ${isCreateActive ? "text-primary" : "text-muted-foreground"}`
                   }`}
                 >
-                  <item.icon className="h-5 w-5" />
+                  <item.icon className="h-5 w-5" strokeWidth={2} />
                   {item.label}
                 </button>
               ) : (
                 <Link
                   key={item.href}
                   href={item.href as string}
-                  className={`flex items-center gap-2 text-sm font-medium transition-colors hover:text-primary ${
-                    pathname === item.href ? "text-primary" : "text-muted-foreground"
+                  className={`flex items-center gap-2 text-sm font-medium transition-colors ${
+                    immersive
+                      ? pathname === item.href
+                        ? "text-white drop-shadow-lg"
+                        : "text-white/70 hover:text-white"
+                      : `hover:text-primary ${pathname === item.href ? "text-primary" : "text-muted-foreground"}`
                   }`}
                 >
-                  <item.icon className="h-5 w-5" />
+                  <item.icon className="h-5 w-5" strokeWidth={2} />
                   {item.label}
                 </Link>
               )
@@ -134,17 +143,17 @@ export function Navbar() {
             )}
             
             {/* Link direto para mensagens no mobile */}
-            <Link href="/messages" className="md:hidden">
-              <Button variant="ghost" size="icon" className={pathname === "/messages" ? "text-blue-600" : ""}>
-                <MessageSquare className="h-6 w-6" />
+            <Link href="/messages" className="md:hidden" aria-label="Mensagens">
+              <Button variant="ghost" size="icon" className={immersive ? "text-white drop-shadow-lg hover:bg-white/10 hover:text-white" : pathname === "/messages" ? "text-blue-600" : ""}>
+                <MessageSquare className="h-6 w-6" strokeWidth={2} />
               </Button>
             </Link>
 
             {/* Menu hambúrguer apenas no desktop */}
             <Sheet>
               <SheetTrigger asChild className="hidden md:block">
-                <Button variant="ghost" size="icon">
-                  <Menu className="h-6 w-6" />
+                <Button variant="ghost" size="icon" className={immersive ? "text-white drop-shadow-lg hover:bg-white/10 hover:text-white" : ""}>
+                  <Menu className="h-6 w-6" strokeWidth={2} />
                   <span className="sr-only">Toggle navigation menu</span>
                 </Button>
               </SheetTrigger>
@@ -156,7 +165,7 @@ export function Navbar() {
                       pathname === "/messages" ? "text-primary" : "text-muted-foreground"
                     }`}
                   >
-                    <MessageSquare className="h-6 w-6" />
+                    <MessageSquare className="h-6 w-6" strokeWidth={2} />
                     Mensagens
                   </Link>
                   <Button
@@ -174,18 +183,24 @@ export function Navbar() {
       </header>
 
       {/* Bottom Navigation for Mobile - hidden on messages page */}
-      <div className={`fixed bottom-0 left-0 right-0 bg-background border-t border-border shadow-lg md:hidden z-50 ${pathname === "/messages" ? "hidden" : ""}`}>
-        <nav className="flex justify-around h-12 items-center px-2">
+      <div className={`fixed bottom-0 left-0 right-0 md:hidden z-50 ${immersive ? "bg-black/95 backdrop-blur-md border-t border-white/10 text-white" : "bg-background border-t border-border shadow-lg"} ${pathname === "/messages" ? "hidden" : ""}`}>
+        <nav className={`flex justify-around items-center px-2 ${immersive ? "h-16" : "h-12"}`}>
           {navItems.map((item) =>
             item.isCreate ? (
               <button
                 key={item.label}
                 onClick={() => setMenuOpen(true)}
                 className={`flex flex-col items-center justify-center text-xs font-medium transition-colors p-1 ${
-                  isCreateActive ? "text-primary" : "text-muted-foreground hover:text-primary"
+                  immersive
+                    ? isCreateActive
+                      ? "text-white"
+                      : "text-white/60 hover:text-white"
+                    : isCreateActive
+                      ? "text-primary"
+                      : "text-muted-foreground hover:text-primary"
                 }`}
               >
-                <item.icon className="h-4 w-4" />
+                <item.icon className={immersive ? "h-5 w-5" : "h-4 w-4"} strokeWidth={2} />
                 <span className="mt-0.5 text-[10px]">{item.label}</span>
               </button>
             ) : (
@@ -193,10 +208,16 @@ export function Navbar() {
                 key={item.href}
                 href={item.href as string}
                 className={`flex flex-col items-center justify-center text-xs font-medium transition-colors p-1 ${
-                  pathname === item.href ? "text-primary" : "text-muted-foreground hover:text-primary"
+                  immersive
+                    ? pathname === item.href
+                      ? "text-white"
+                      : "text-white/60 hover:text-white"
+                    : pathname === item.href
+                      ? "text-primary"
+                      : "text-muted-foreground hover:text-primary"
                 }`}
               >
-                <item.icon className="h-4 w-4" />
+                <item.icon className={immersive ? "h-5 w-5" : "h-4 w-4"} strokeWidth={2} />
                 <span className="mt-0.5 text-[10px]">{item.label}</span>
               </Link>
             )

@@ -109,10 +109,10 @@ export default function ReelsPage() {
 
   if (loading) {
     return (
-      <div className="h-screen bg-black flex flex-col">
-        <Navbar />
+      <div className="h-[100dvh] bg-black flex flex-col overflow-hidden">
+        <Navbar variant="immersive" />
         <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-white" />
+          <Loader2 className="h-8 w-8 animate-spin text-white" strokeWidth={2} />
         </div>
       </div>
     )
@@ -120,12 +120,12 @@ export default function ReelsPage() {
 
   if (reels.length === 0) {
     return (
-      <div className="h-screen bg-black flex flex-col">
-        <Navbar />
+      <div className="h-[100dvh] bg-black flex flex-col overflow-hidden">
+        <Navbar variant="immersive" />
         <div className="flex-1 flex flex-col items-center justify-center text-white p-4 text-center">
           <p className="text-lg mb-4">Nenhum reel encontrado. Seja o primeiro a criar um!</p>
           <Button onClick={() => setShowCreateReel(true)} className="gap-2">
-            <Plus className="h-5 w-5" />
+            <Plus className="h-5 w-5" strokeWidth={2} />
             Criar Reel
           </Button>
         </div>
@@ -135,13 +135,12 @@ export default function ReelsPage() {
   }
 
   return (
-    <div className="h-screen bg-black flex flex-col overflow-hidden">
-      <Navbar />
+    <div className="relative h-[100dvh] bg-black overflow-hidden">
+      <Navbar variant="immersive" />
       <div
         ref={containerRef}
-        className="flex-1 overflow-y-scroll snap-y snap-mandatory scrollbar-hide"
-        style={{ 
-          height: "calc(100vh - 64px)",
+        className="h-full w-full overflow-y-auto snap-y snap-mandatory scrollbar-hide"
+        style={{
           scrollbarWidth: 'none',
           msOverflowStyle: 'none',
         }}
@@ -153,10 +152,9 @@ export default function ReelsPage() {
         `}</style>
         
         {reels.map((reel, index) => (
-          <div 
-            key={reel._id} 
-            className="snap-start snap-always"
-            style={{ height: "calc(100vh - 64px)" }}
+          <div
+            key={reel._id}
+            className="h-[100dvh] snap-start snap-always"
           >
             <ReelCard 
               reel={reel} 
@@ -166,18 +164,7 @@ export default function ReelsPage() {
           </div>
         ))}
       </div>
-      
-      {/* Botão de criar reel flutuante */}
-      <div className="fixed bottom-24 right-6 z-50">
-        <Button
-          onClick={() => setShowCreateReel(true)}
-          className="rounded-full h-14 w-14 shadow-2xl bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 transition-all hover:scale-110"
-          size="icon"
-        >
-          <Plus className="h-7 w-7 text-white" />
-        </Button>
-      </div>
-      
+
       <CreateReelDialog open={showCreateReel} onOpenChange={setShowCreateReel} onReelCreated={fetchReels} />
     </div>
   )

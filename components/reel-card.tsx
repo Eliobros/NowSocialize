@@ -212,18 +212,22 @@ export function ReelCard({ reel, onReelViewed, isActive = false }: ReelCardProps
           onPause={() => setIsPlaying(false)}
         />
 
+        {/* Gradiente de leitura sobre o vídeo */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40" />
+
         {/* Controle de Som */}
         <Button
           variant="ghost"
           size="icon"
-          className="absolute top-4 right-4 text-white bg-black/30 hover:bg-black/50 rounded-full"
+          className="absolute top-20 right-3 z-10 text-white bg-black/30 hover:bg-black/50 rounded-full drop-shadow-lg"
           onClick={toggleMute}
+          aria-label={isMuted ? "Ativar som" : "Silenciar"}
         >
-          {isMuted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+          {isMuted ? <VolumeX className="h-5 w-5" strokeWidth={2} /> : <Volume2 className="h-5 w-5" strokeWidth={2} />}
         </Button>
 
         {/* Informações do Autor e Conteúdo */}
-        <div className="absolute bottom-0 left-0 right-0 p-4 pb-20 bg-gradient-to-t from-black/80 via-black/40 to-transparent pointer-events-none">
+        <div className="absolute bottom-20 left-4 right-16 pointer-events-none drop-shadow-lg">
           <div className="flex items-center gap-3 mb-2 pointer-events-auto">
             <Avatar 
               className="h-10 w-10 cursor-pointer hover:ring-2 hover:ring-white/50 transition-all"
@@ -242,44 +246,44 @@ export function ReelCard({ reel, onReelViewed, isActive = false }: ReelCardProps
                 {reel.author.name}
                 {reel.author.isVerified && <VerifiedBadge type={(reel.author.badgeType as any) || "verificado"} size={16} />}
               </Link>
-              <p className="text-sm text-gray-300">@{reel.author.username}</p>
+              <p className="text-sm text-white/80">@{reel.author.username}</p>
             </div>
           </div>
           {reel.content && (
-            <p className="text-sm whitespace-pre-wrap break-words max-w-[80%]">
+            <p className="text-sm break-words line-clamp-2">
               {reel.content}
             </p>
           )}
         </div>
 
         {/* Botões de Interação Lateral */}
-        <div className="absolute right-4 bottom-32 flex flex-col gap-6">
+        <div className="absolute bottom-20 right-3 z-10 flex flex-col items-center gap-5">
           <Button
             variant="ghost"
             size="icon"
-            className={`flex flex-col items-center justify-center gap-1 text-white ${liked ? "text-red-500" : "hover:text-red-500"} bg-black/30 hover:bg-black/50 rounded-full h-12 w-12`}
+            className={`flex flex-col items-center justify-center gap-0.5 text-white ${liked ? "text-red-500" : "hover:text-red-500"} bg-black/30 hover:bg-black/50 rounded-full h-12 w-12 drop-shadow-lg`}
             onClick={handleLike}
             disabled={isLiking}
           >
-            <Heart className={`h-7 w-7 ${liked ? "fill-current" : ""}`} />
+            <Heart className={`h-6 w-6 ${liked ? "fill-current" : ""}`} strokeWidth={2} />
             <span className="text-xs font-semibold">{likeCount}</span>
           </Button>
           <Button
             variant="ghost"
             size="icon"
-            className="flex flex-col items-center justify-center gap-1 text-white hover:text-blue-300 bg-black/30 hover:bg-black/50 rounded-full h-12 w-12"
+            className="flex flex-col items-center justify-center gap-0.5 text-white hover:text-blue-300 bg-black/30 hover:bg-black/50 rounded-full h-12 w-12 drop-shadow-lg"
             onClick={() => setShowCommentsModal(true)}
           >
-            <MessageCircle className="h-7 w-7" />
+            <MessageCircle className="h-6 w-6" strokeWidth={2} />
             <span className="text-xs font-semibold">{reel.commentsCount}</span>
           </Button>
           <Button
             variant="ghost"
             size="icon"
-            className="flex flex-col items-center justify-center gap-1 text-white hover:text-green-300 bg-black/30 hover:bg-black/50 rounded-full h-12 w-12"
+            className="flex flex-col items-center justify-center gap-0.5 text-white hover:text-green-300 bg-black/30 hover:bg-black/50 rounded-full h-12 w-12 drop-shadow-lg"
             onClick={() => handleShare("copy")}
           >
-            <Share className="h-7 w-7" />
+            <Share className="h-6 w-6" strokeWidth={2} />
             <span className="text-xs font-semibold">Share</span>
           </Button>
         </div>
@@ -299,7 +303,7 @@ export function ReelCard({ reel, onReelViewed, isActive = false }: ReelCardProps
               onClick={() => setShowProfileModal(false)}
               className="h-6 w-6 rounded-full"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" strokeWidth={2} />
             </Button>
           </DialogHeader>
           <div className="flex flex-col items-center gap-4 p-4">
@@ -344,12 +348,12 @@ export function ReelCard({ reel, onReelViewed, isActive = false }: ReelCardProps
               onClick={() => setShowCommentsModal(false)}
               className="h-6 w-6 rounded-full"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" strokeWidth={2} />
             </Button>
           </DialogHeader>
           <div className="flex flex-col gap-4 p-4 max-h-96 overflow-y-auto">
             <div className="text-center text-gray-500">
-              <MessageCircle className="h-12 w-12 mx-auto mb-2 text-gray-300" />
+              <MessageCircle className="h-12 w-12 mx-auto mb-2 text-gray-300" strokeWidth={2} />
               <p>Funcionalidade de comentários será implementada em breve!</p>
               <p className="text-sm mt-2">Por enquanto você pode curtir e compartilhar este reel.</p>
             </div>
