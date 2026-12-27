@@ -4,12 +4,10 @@ import type React from "react"
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Navbar } from "@/components/navbar"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Loader2, Search, UserPlus, UserCheck, MessageCircle } from "lucide-react"
+import { Loader2, Search, X, MessageCircle } from "lucide-react"
+import { VerifiedBadge } from "@/components/verified-badge"
 
 interface User {
   _id: string
@@ -21,6 +19,8 @@ interface User {
   followers: number
   following: number
   isFollowing: boolean
+  isVerified?: boolean
+  badgeType?: string
 }
 
 export default function SearchPage() {
@@ -158,98 +158,103 @@ export default function SearchPage() {
 }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 dark:bg-background">
       <Navbar />
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
-        <Card className="mb-8">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Search className="h-6 w-6" />
-              Pesquisar Usuários
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSearch} className="flex gap-2">
-              <Input
-                placeholder="Buscar por nome ou username..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="flex-1"
-              />
-              <Button type="submit" disabled={loading}>
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+      <div className="mx-auto w-full max-w-2xl">
+        <div className="sticky top-16 z-10 bg-white dark:bg-zinc-900 px-4 py-3 border-b border-gray-100 dark:border-zinc-800">
+          <form onSubmit={handleSearch} className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 w-4 h-4 -translate-y-1/2 text-gray-400" strokeWidth={2} />
+            <input
+              placeholder="Buscar por nome ou @usuário"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full bg-gray-100 text-sm text-gray-900 placeholder-gray-500 rounded-full pl-10 pr-9 py-2.5 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500 transition dark:bg-zinc-800 dark:text-zinc-50"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                aria-label="Limpar busca"
+                onClick={() => {
+                  setSearchTerm("")
+                  searchUsers("")
+                }}
+                className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 hover:bg-gray-200 hover:text-gray-600 dark:hover:bg-zinc-700"
+              >
+                <X className="w-4 h-4" strokeWidth={2} />
+              </button>
+            )}
+            {loading && (
+              <Loader2 className="absolute right-10 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-gray-400" strokeWidth={2} />
+            )}
+          </form>
+        </div>
 
         {error && (
-          <Alert variant="destructive" className="mb-6">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
+          <div className="px-4 pt-4">
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          </div>
         )}
 
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {users.length === 0 && !loading ? (
-            <div className="col-span-full">
-              <Card>
-                <CardContent className="text-center py-12">
-                  <Search className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                  <p className="text-gray-500">
-                    {searchTerm ? "Nenhum usuário encontrado" : "Digite algo para pesquisar usuários"}
+        {users.length === 0 && !loading ? (
+          <div className="px-4 py-12 text-center">
+            <Search className="h-12 w-12 text-gray-300 mx-auto mb-4" strokeWidth={2} />
+            <p className="text-sm text-gray-500">
+              {searchTerm ? "Nenhum usuário encontrado" : "Digite algo para pesquisar usuários"}
+            </p>
+          </div>
+        ) : (
+          <div className="bg-white dark:bg-zinc-900 divide-y divide-gray-100 dark:divide-zinc-800">
+            {users.map((user) => (
+              <div key={user._id} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-zinc-800 transition">
+                <Avatar className="h-12 w-12 shrink-0 rounded-full border border-gray-200">
+                  <AvatarImage src={user.avatar || "/placeholder.svg"} alt={user.name} className="object-cover" />
+                  <AvatarFallback className="bg-blue-600 text-white">
+                    {getInitials(user.name)}
+                  </AvatarFallback>
+                </Avatar>
+
+                <div className="flex-1 min-w-0">
+                  <p className="flex items-center gap-1 text-sm font-semibold text-gray-900 dark:text-zinc-50 truncate">
+                    <span className="truncate">{user.name}</span>
+                    {user.isVerified && <VerifiedBadge type={(user.badgeType as any) || "verificado"} size={14} />}
                   </p>
-                </CardContent>
-              </Card>
-            </div>
-          ) : (
-            users.map((user) => (
-              <Card key={user._id} className="hover:shadow-lg transition-shadow">
-                <CardContent className="p-6">
-                  <div className="flex flex-col items-center text-center">
-                    <Avatar className="h-20 w-20 mb-4">
-                      <AvatarImage src={user.avatar || "/placeholder.svg"} />
-                      <AvatarFallback className="bg-blue-600 text-white text-lg">
-                        {getInitials(user.name)}
-                      </AvatarFallback>
-                    </Avatar>
+                  {user.username && <p className="text-xs text-gray-500 truncate">@{user.username}</p>}
+                  {user.bio && <p className="text-xs text-gray-400 truncate mt-0.5">{user.bio}</p>}
+                </div>
 
-                    <h3 className="font-semibold text-lg mb-1">{user.name}</h3>
-                    {user.username && <p className="text-gray-600 text-sm mb-2">@{user.username}</p>}
-                    {user.bio && <p className="text-gray-700 text-sm mb-4 line-clamp-2">{user.bio}</p>}
-
-                    <div className="flex gap-4 mb-4 text-sm">
-                      <div className="text-center">
-                        <div className="font-bold">{user.followers}</div>
-                        <div className="text-gray-600">Seguidores</div>
-                      </div>
-                      <div className="text-center">
-                        <div className="font-bold">{user.following}</div>
-                        <div className="text-gray-600">Seguindo</div>
-                      </div>
-                    </div>
-
-                    <div className="flex gap-2 w-full">
-                      {user.isFollowing ? (
-                        <Button variant="outline" size="sm" onClick={() => handleUnfollow(user._id)} className="flex-1">
-                          <UserCheck className="h-4 w-4 mr-2" />
-                          Seguindo
-                        </Button>
-                      ) : (
-                        <Button size="sm" onClick={() => handleFollow(user._id)} className="flex-1">
-                          <UserPlus className="h-4 w-4 mr-2" />
-                          Seguir
-                        </Button>
-                      )}
-                      <Button variant="outline" size="sm" onClick={() => startConversation(user._id)}>
-                        <MessageCircle className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {user.isFollowing ? (
+                    <button
+                      type="button"
+                      onClick={() => handleUnfollow(user._id)}
+                      className="bg-gray-100 text-gray-800 border border-gray-200 hover:bg-gray-200 px-3.5 py-1.5 rounded-full text-xs font-semibold"
+                    >
+                      Seguindo
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleFollow(user._id)}
+                      className="bg-blue-600 text-white hover:bg-blue-700 px-4 py-1.5 rounded-full text-xs font-semibold"
+                    >
+                      Seguir
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Conversar com ${user.name}`}
+                    onClick={() => startConversation(user._id)}
+                    className="p-2 rounded-full border border-gray-200 text-gray-600 hover:bg-gray-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    <MessageCircle className="w-4 h-4" strokeWidth={2} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

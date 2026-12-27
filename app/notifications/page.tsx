@@ -2,12 +2,9 @@
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Navbar } from "@/components/navbar"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Loader2, Bell, Heart, MessageCircle, UserPlus, Check, Share2, ArrowLeft, AtSign } from "lucide-react"
+import { Loader2, Bell, Heart, MessageCircle, UserPlus, CheckCheck, Share2, AtSign } from "lucide-react"
 import { io } from "socket.io-client"
 
 interface Notification {
@@ -157,20 +154,43 @@ export default function NotificationsPage() {
     }
   }
 
-  const getNotificationIcon = (type: string) => {
+  const getTypeBadge = (type: string) => {
     switch (type) {
       case "like":
-        return <Heart className="h-5 w-5 text-red-500" />
+        return { className: "bg-red-500", Icon: Heart, filled: true }
       case "comment":
-        return <MessageCircle className="h-5 w-5 text-blue-500" />
+        return { className: "bg-blue-500", Icon: MessageCircle, filled: false }
       case "follow":
-        return <UserPlus className="h-5 w-5 text-green-500" />
+        return { className: "bg-emerald-500", Icon: UserPlus, filled: false }
       case "share":
-        return <Share2 className="h-5 w-5 text-green-500" />
+        return { className: "bg-emerald-500", Icon: Share2, filled: false }
       case "mention":
-        return <AtSign className="h-5 w-5 text-purple-500" /> 
+        return { className: "bg-amber-500", Icon: AtSign, filled: false }
       default:
-        return <Bell className="h-5 w-5 text-muted-foreground" />
+        return { className: "bg-amber-500", Icon: Bell, filled: false }
+    }
+  }
+
+  const getActionText = (notification: Notification) => {
+    const name = notification.from?.name || ""
+    const message = notification.message || ""
+    if (name && message.toLowerCase().startsWith(name.toLowerCase())) {
+      return message.slice(name.length).trim()
+    }
+    if (message) return message
+    switch (notification.type) {
+      case "like":
+        return "curtiu seu post"
+      case "comment":
+        return "comentou no seu post"
+      case "follow":
+        return "começou a seguir você"
+      case "share":
+        return "compartilhou seu post"
+      case "mention":
+        return "mencionou você"
+      default:
+        return "enviou uma notificação"
     }
   }
 
@@ -189,12 +209,12 @@ export default function NotificationsPage() {
     const diffInHours = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60))
 
     if (diffInHours < 1) {
-      return "Agora há pouco"
+      return "agora"
     } else if (diffInHours < 24) {
-      return `${diffInHours}h atrás`
+      return `${diffInHours}h`
     } else {
       const diffInDays = Math.floor(diffInHours / 24)
-      return `${diffInDays}d atrás`
+      return `${diffInDays}d`
     }
   }
 
@@ -214,90 +234,82 @@ export default function NotificationsPage() {
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
-      <div className="container mx-auto px-2 sm:px-4 py-4 sm:py-8 max-w-2xl">
-        <Card className="mb-6">
-          <CardHeader>
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <CardTitle className="flex items-center gap-2">
-                <Button variant="ghost" size="sm" className="lg:hidden h-8 w-8 p-0 rounded-full" onClick={() => router.back()}>
-                  <ArrowLeft className="h-5 w-5" />
-                </Button>
-                <Bell className="h-6 w-6" />
-                Notificações
-                {unreadCount > 0 && (
-                  <Badge variant="destructive" className="ml-2">
-                    {unreadCount}
-                  </Badge>
-                )}
-              </CardTitle>
-              {unreadCount > 0 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={markAllAsRead}
-                  className="w-full sm:w-auto text-xs sm:text-sm"
-                >
-                  <Check className="h-4 w-4 mr-1 sm:mr-2" />
-                  <span className="hidden xs:inline">Marcar todas como lidas</span>
-                  <span className="xs:hidden">Marcar como lidas</span>
-                </Button>
-              )}
-            </div>
-          </CardHeader>
-        </Card>
+      <div className="mx-auto w-full max-w-2xl">
+        <div className="flex items-center justify-between px-4 py-3 bg-white dark:bg-zinc-900 border-b border-gray-100 dark:border-zinc-800">
+          <h1 className="flex items-center gap-2 text-lg font-bold text-gray-900 dark:text-zinc-50">
+            Notificações
+            {unreadCount > 0 && (
+              <span className="bg-red-500 text-white text-xs font-semibold px-2 py-0.5 rounded-full">{unreadCount}</span>
+            )}
+          </h1>
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={markAllAsRead}
+              className="text-xs font-medium text-blue-600 hover:text-blue-700 flex items-center gap-1"
+            >
+              <CheckCheck className="w-3.5 h-3.5" strokeWidth={2} />
+              Marcar como lidas
+            </button>
+          )}
+        </div>
 
         {error && (
-          <Alert variant="destructive" className="mb-6">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
+          <div className="px-4 pt-4">
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          </div>
         )}
 
-        <div className="space-y-4">
-          {notifications.length === 0 ? (
-            <Card>
-              <CardContent className="text-center py-12">
-                <Bell className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                <p className="text-muted-foreground">Nenhuma notificação encontrada</p>
-              </CardContent>
-            </Card>
-          ) : (
-            notifications.map((notification) => (
-              <Card
-                key={notification._id}
-                className={`cursor-pointer transition-colors hover:bg-muted/50 ${
-                  !notification.read ? "bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800" : ""
-                }`}
-                onClick={() => handleNotificationClick(notification)}
-              >
-                <CardContent className="p-3 sm:p-4">
-                  <div className="flex items-start gap-2 sm:gap-3">
-                    <Avatar className="h-8 w-8 sm:h-10 sm:w-10 flex-shrink-0">
+        {notifications.length === 0 ? (
+          <div className="px-4 py-12 text-center">
+            <Bell className="h-12 w-12 text-gray-300 mx-auto mb-4" strokeWidth={2} />
+            <p className="text-sm text-gray-500">Nenhuma notificação encontrada</p>
+          </div>
+        ) : (
+          <div className="bg-white dark:bg-zinc-900 divide-y divide-gray-100 dark:divide-zinc-800">
+            {notifications.map((notification) => {
+              const badge = getTypeBadge(notification.type)
+              return (
+                <button
+                  key={notification._id}
+                  type="button"
+                  onClick={() => handleNotificationClick(notification)}
+                  className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
+                    !notification.read ? "bg-blue-50/50 dark:bg-blue-950/20" : "bg-white dark:bg-zinc-900 hover:bg-gray-50 dark:hover:bg-zinc-800"
+                  }`}
+                >
+                  <span className="relative shrink-0">
+                    <Avatar className="h-11 w-11 rounded-full border border-gray-200">
                       {notification.from.avatar ? (
                         <AvatarImage
                           src={notification.from.avatar || "/placeholder.svg"}
                           alt={notification.from.name}
+                          className="object-cover"
                         />
                       ) : null}
                       <AvatarFallback className="bg-blue-600 text-white">
                         {getInitials(notification.from.name)}
                       </AvatarFallback>
                     </Avatar>
+                    <span className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-2 border-white flex items-center justify-center text-white ${badge.className}`}>
+                      <badge.Icon className="w-3 h-3" strokeWidth={2} fill={badge.filled ? "currentColor" : "none"} />
+                    </span>
+                  </span>
 
-                    <div className="flex-1">
-                      <div className="flex items-center gap-1 sm:gap-2 mb-1 flex-wrap">
-                        {getNotificationIcon(notification.type)}
-                        <span className="font-medium text-sm sm:text-base break-words">{notification.from.name}</span>
-                        {!notification.read && <div className="w-2 h-2 bg-blue-500 rounded-full"></div>}
-                      </div>
-                      <p className="text-xs sm:text-sm mb-2 break-words leading-relaxed">{notification.message}</p>
-                      <p className="text-muted-foreground text-xs leading-none">{formatDate(notification.createdAt)}</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </div>
+                  <span className="min-w-0 flex-1 text-sm text-gray-800 dark:text-zinc-200 leading-snug">
+                    <span className="font-semibold text-gray-900 dark:text-zinc-50">{notification.from.name}</span>{" "}
+                    {getActionText(notification)}
+                    <span className="text-xs text-gray-400 ml-1">· {formatDate(notification.createdAt)}</span>
+                  </span>
+
+                  {!notification.read && <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
     </div>
   )

@@ -85,6 +85,13 @@ export function Navbar({ variant = "default" }: { variant?: "default" | "immersi
 
   const isCreateActive = pathname === "/reels" || pathname?.startsWith("/live")
 
+  const isBottomActive = (item: NavItem) => {
+    if (item.isCreate) return isCreateActive
+    if (item.href === "/feed") return pathname === "/feed" || pathname === "/"
+    if (item.href === "/profile") return pathname?.startsWith("/profile")
+    return pathname === item.href || pathname?.startsWith(`${item.href}/`)
+  }
+
   return (
     <>
       <header className={immersive ? "fixed top-0 left-0 right-0 z-20 w-full bg-transparent" : "sticky top-0 z-40 w-full bg-background border-b border-border shadow-sm"}>
@@ -190,14 +197,15 @@ export function Navbar({ variant = "default" }: { variant?: "default" | "immersi
               <button
                 key={item.label}
                 onClick={() => setMenuOpen(true)}
+                aria-current={isCreateActive ? "page" : undefined}
                 className={`flex flex-col items-center justify-center text-xs font-medium transition-colors p-1 ${
                   immersive
                     ? isCreateActive
                       ? "text-white"
                       : "text-white/60 hover:text-white"
                     : isCreateActive
-                      ? "text-primary"
-                      : "text-muted-foreground hover:text-primary"
+                      ? "text-blue-600"
+                      : "text-gray-500 hover:text-blue-600"
                 }`}
               >
                 <item.icon className={immersive ? "h-5 w-5" : "h-4 w-4"} strokeWidth={2} />
@@ -207,14 +215,15 @@ export function Navbar({ variant = "default" }: { variant?: "default" | "immersi
               <Link
                 key={item.href}
                 href={item.href as string}
+                aria-current={isBottomActive(item) ? "page" : undefined}
                 className={`flex flex-col items-center justify-center text-xs font-medium transition-colors p-1 ${
                   immersive
-                    ? pathname === item.href
+                    ? isBottomActive(item)
                       ? "text-white"
                       : "text-white/60 hover:text-white"
-                    : pathname === item.href
-                      ? "text-primary"
-                      : "text-muted-foreground hover:text-primary"
+                    : isBottomActive(item)
+                      ? "text-blue-600"
+                      : "text-gray-500 hover:text-blue-600"
                 }`}
               >
                 <item.icon className={immersive ? "h-5 w-5" : "h-4 w-4"} strokeWidth={2} />
