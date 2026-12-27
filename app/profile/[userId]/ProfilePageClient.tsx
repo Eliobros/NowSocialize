@@ -235,7 +235,7 @@ export default function ProfilePageClient({ params }: { params: { userId: string
           </CardHeader>
         </Card>
 
-        <div className="space-y-6">
+        <div className="space-y-3">
           <h2 className="text-xl font-semibold">Posts de {profile.name}</h2>
           {posts.length === 0 ? (
             <Card>

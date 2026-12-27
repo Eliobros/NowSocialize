@@ -3,13 +3,13 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
-import { Heart, MessageCircle, Share, Send, X, MoreHorizontal, Trash2 } from "lucide-react"
+import { AtSign, Globe, Heart, Link2, MessageCircle, Quote, Repeat2, Share, Share2, Send, X, MoreHorizontal, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { VerifiedBadge } from "@/components/verified-badge"
-import { useState, useEffect } from "react"
+import { useState, useEffect, type ReactNode } from "react"
 
 interface Post {
   _id: string
@@ -62,6 +62,44 @@ interface PostCardProps {
   onPostDeleted?: (postId: string) => void
 }
 
+function BottomSheet({
+  open,
+  onClose,
+  title,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  title: string
+  children: ReactNode
+}) {
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className="fixed inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center pointer-events-none">
+        <div className="pointer-events-auto w-full sm:max-w-md bg-white dark:bg-zinc-900 rounded-t-2xl sm:rounded-2xl max-h-[80dvh] flex flex-col overflow-hidden shadow-xl">
+          <div className="px-4 pt-2 shrink-0">
+            <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-2" />
+            <div className="relative flex items-center justify-center border-b border-gray-100 pb-3">
+              <h2 className="text-base font-semibold text-gray-900 dark:text-zinc-50">{title}</h2>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fechar"
+                className="absolute right-0 flex h-8 w-8 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 dark:hover:bg-zinc-800"
+              >
+                <X className="h-5 w-5" strokeWidth={2} />
+              </button>
+            </div>
+          </div>
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) {
   const [liked, setLiked] = useState(post.likedByUser)
   const [likeCount, setLikeCount] = useState(post.likes || 0)
@@ -70,7 +108,10 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
   const [comment, setComment] = useState("")
   const [isCommenting, setIsCommenting] = useState(false)
   const [showProfileModal, setShowProfileModal] = useState(false)
-  const [showShareDialog, setShowShareDialog] = useState(false)
+  const [showRepostDialog, setShowRepostDialog] = useState(false)
+  const [showExternalShareDialog, setShowExternalShareDialog] = useState(false)
+  const [showQuote, setShowQuote] = useState(false)
+  const [reposted, setReposted] = useState(false)
   const [showCommentsDialog, setShowCommentsDialog] = useState(false)
   const [comments, setComments] = useState<Comment[]>([])
   const [replyingTo, setReplyingTo] = useState<Comment | null>(null)
@@ -206,17 +247,24 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
         case "facebook":
           window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(postUrl)}`)
           break
+        case "webshare":
+          if (navigator.share) {
+            await navigator.share({ title: "SocializeNow", text, url: postUrl })
+          } else {
+            alert("Compartilhamento não suportado neste navegador.")
+          }
+          break
       }
     } catch (error) {
       console.error("Erro ao compartilhar:", error)
       alert("Erro ao tentar compartilhar o link.")
     }
 
-    setShowShareDialog(false)
+    setShowExternalShareDialog(false)
   }
 
-  const handleInternalShare = async () => {
-    if (isSharing) return
+  const publishShare = async (content: string) => {
+    if (isSharing) return false
     setIsSharing(true)
     try {
       const token = localStorage.getItem("token")
@@ -227,18 +275,36 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ content: shareText }),
+        body: JSON.stringify({ content }),
       })
       if (response.ok) {
         setShareCount((prev) => prev + 1)
-        setShowShareDialog(false)
-        setShareText("")
-        alert("Post compartilhado no seu feed!")
+        return true
       }
     } catch (error) {
       console.error("Erro ao compartilhar:", error)
     } finally {
       setIsSharing(false)
+    }
+    return false
+  }
+
+  const handleDirectRepost = async () => {
+    if (reposted || isSharing) return
+    const ok = await publishShare("")
+    if (ok) {
+      setReposted(true)
+      setShowRepostDialog(false)
+    }
+  }
+
+  const handleInternalShare = async () => {
+    const ok = await publishShare(shareText)
+    if (ok) {
+      setShowRepostDialog(false)
+      setShowQuote(false)
+      setShareText("")
+      setReposted(true)
     }
   }
 
@@ -273,7 +339,7 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
     return parts.map((part, i) => {
       if (part.startsWith("@")) {
         return (
-          <Link key={i} href={`/search?q=${part.slice(1)}`} className="text-primary font-semibold hover:underline">
+          <Link key={i} href={`/search?q=${part.slice(1)}`} className="text-blue-600 font-semibold hover:underline">
             {part}
           </Link>
         )
@@ -283,35 +349,34 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
   }
 
   return (
-    <Card className="w-full overflow-hidden">
-      <CardHeader className="pb-3">
+    <Card className="w-full overflow-hidden p-4">
+      <CardHeader className="p-0 pb-3">
         <div className="flex items-center gap-3">
-          <Avatar 
-            className="h-10 w-10 cursor-pointer hover:ring-2 hover:ring-blue-300 transition-all"
+          <Avatar
+            className="h-10 w-10 shrink-0 cursor-pointer rounded-full border border-gray-200 transition-all hover:ring-2 hover:ring-blue-300"
             onClick={() => setShowProfileModal(true)}
           >
             {post.author.avatar ? (
-              <AvatarImage src={post.author.avatar || "/placeholder.svg"} alt={post.author.name} />
+              <AvatarImage src={post.author.avatar || "/placeholder.svg"} alt={post.author.name} className="object-cover" />
             ) : null}
             <AvatarFallback className="bg-blue-600 text-white">{getInitials(post.author.name)}</AvatarFallback>
           </Avatar>
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <Link
               href={`/profile/${post.author._id}`}
-              className="font-semibold hover:text-blue-600 transition-colors flex items-center gap-1"
-              onClick={() => console.log(`Navegando para perfil: ${post.author._id}`)}
+              className="flex items-center gap-1 font-semibold text-[15px] text-gray-900 transition-colors hover:text-blue-600 dark:text-zinc-50"
             >
-              {post.author.name}
+              <span className="truncate">{post.author.name}</span>
               {post.author.isVerified && <VerifiedBadge type={(post.author.badgeType as any) || "verificado"} size={16} />}
             </Link>
-            <p className="text-sm text-muted-foreground">{formatDate(post.createdAt)}</p>
+            <p className="text-xs text-gray-400">{formatDate(post.createdAt)}</p>
           </div>
           {/* Menu de opções - só aparece se for o autor do post */}
           {currentUserId === post.author._id && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                  <MoreHorizontal className="h-4 w-4" />
+                  <MoreHorizontal className="h-4 w-4" strokeWidth={2} />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -319,7 +384,7 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
                   onClick={() => setShowDeleteConfirm(true)}
                   className="text-red-600 focus:text-red-600"
                 >
-                  <Trash2 className="h-4 w-4 mr-2" />
+                  <Trash2 className="h-4 w-4 mr-2" strokeWidth={2} />
                   Excluir post
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -327,11 +392,11 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
           )}
         </div>
       </CardHeader>
-      <CardContent className="pt-0">
-        {post.content && <p className="mb-4 whitespace-pre-wrap break-words overflow-wrap-anywhere">{renderMentions(post.content)}</p>}
+      <CardContent className="p-0">
+        {post.content && <p className="mb-3 whitespace-pre-wrap break-words overflow-wrap-anywhere">{renderMentions(post.content)}</p>}
 
         {post.image && (
-          <div className="mb-4">
+          <div className="mb-3">
             <img
               src={post.image || "/placeholder.svg"}
               alt="Post image"
@@ -341,20 +406,20 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
         )}
 
         {post.sharedPost && (
-          <div className="mb-4 border border-border rounded-lg overflow-hidden bg-muted/30">
-            <div className="p-3">
-              <div className="flex items-center gap-2 mb-2">
-                <Avatar className="h-6 w-6">
+          <div className="mt-2 overflow-hidden rounded-xl border border-gray-200/80 bg-gray-50/60 p-3 dark:border-zinc-700 dark:bg-zinc-800/50">
+            <div>
+              <div className="mb-2 flex items-center gap-2">
+                <Avatar className="h-6 w-6 shrink-0 rounded-full border border-gray-200">
                   {post.sharedPost.author?.avatar && (
-                    <AvatarImage src={post.sharedPost.author.avatar} alt={post.sharedPost.author.name} />
+                    <AvatarImage src={post.sharedPost.author.avatar} alt={post.sharedPost.author.name} className="object-cover" />
                   )}
                   <AvatarFallback className="text-[10px]">{getInitials(post.sharedPost.author?.name || "U")}</AvatarFallback>
                 </Avatar>
-                <Link href={`/profile/${post.sharedPost.author?._id}`} className="text-sm font-semibold hover:text-blue-600 flex items-center gap-1">
-                  {post.sharedPost.author?.name}
+                <Link href={`/profile/${post.sharedPost.author?._id}`} className="flex min-w-0 items-center gap-1 text-sm font-semibold hover:text-blue-600">
+                  <span className="truncate">{post.sharedPost.author?.name}</span>
                   {post.sharedPost.author?.isVerified && <VerifiedBadge type={(post.sharedPost.author.badgeType as any) || "verificado"} size={14} />}
                 </Link>
-                <span className="text-xs text-muted-foreground">{formatDate(post.sharedPost.createdAt)}</span>
+                <span className="shrink-0 text-xs text-gray-400">{formatDate(post.sharedPost.createdAt)}</span>
               </div>
               {post.sharedPost.content && (
                 <p className="text-sm whitespace-pre-wrap break-words mb-2">{post.sharedPost.content}</p>
@@ -366,156 +431,233 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
           </div>
         )}
 
-        <div className="flex items-center gap-4 pt-2 border-t">
-          <Button
-            variant="ghost"
-            size="sm"
-            className={`gap-2 ${liked ? "text-red-600" : "text-muted-foreground hover:text-red-600"}`}
+        <div className="flex items-center justify-between pt-3 mt-3 border-t border-gray-100 text-gray-500 text-sm">
+          <button
+            type="button"
+            aria-label="Curtir"
+            className={`flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors ${liked ? "text-red-600" : "hover:text-red-600"}`}
             onClick={handleLike}
             disabled={isLiking}
           >
-            <Heart className={`h-4 w-4 ${liked ? "fill-current" : ""}`} />
-            {likeCount}
-          </Button>
+            <Heart className={`h-5 w-5 ${liked ? "fill-current" : ""}`} strokeWidth={2} />
+            {likeCount > 0 && <span>{likeCount}</span>}
+          </button>
 
-          <Dialog open={showCommentsDialog} onOpenChange={setShowCommentsDialog}>
-            <DialogTrigger asChild>
-              <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-blue-600">
-                <MessageCircle className="h-4 w-4" />
-                {commentCount > 0 ? `${commentCount} Comentário${commentCount > 1 ? "s" : ""}` : "Comentar"}
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Comentários</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4 max-h-80 overflow-y-auto">
-                {comments.length > 0 ? (
-                  <>
+          <button
+            type="button"
+            aria-label="Comentar"
+            className="flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors hover:text-blue-600"
+            onClick={() => setShowCommentsDialog(true)}
+          >
+            <MessageCircle className="h-5 w-5" strokeWidth={2} />
+            {commentCount > 0 && <span>{commentCount}</span>}
+          </button>
+
+          <button
+            type="button"
+            aria-label="Recompartilhar"
+            className={`flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors ${reposted ? "text-green-600" : "hover:text-green-600"}`}
+            onClick={() => setShowRepostDialog(true)}
+          >
+            <Repeat2 className="h-5 w-5" strokeWidth={2} />
+            {shareCount > 0 && <span>{shareCount}</span>}
+          </button>
+
+          <button
+            type="button"
+            aria-label="Compartilhar externamente"
+            className="flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors hover:text-blue-600"
+            onClick={() => setShowExternalShareDialog(true)}
+          >
+            <Share className="h-5 w-5" strokeWidth={2} />
+          </button>
+        </div>
+
+        <BottomSheet open={showCommentsDialog} onClose={() => setShowCommentsDialog(false)} title="Comentários">
+          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
+            {comments.length > 0 ? (
+              comments
+                .filter((c) => !c.parentCommentId)
+                .map((c) => (
+                  <div key={c._id}>
+                    <div className="flex items-start gap-2.5">
+                      <Avatar className="h-8 w-8 shrink-0 rounded-full border border-gray-200">
+                        {c.author.avatar ? (
+                          <AvatarImage src={c.author.avatar || "/placeholder.svg"} alt={c.author.name} className="object-cover" />
+                        ) : null}
+                        <AvatarFallback>{c.author.name[0]}</AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <strong className="text-sm font-semibold text-gray-900 dark:text-zinc-50">{c.author.name}</strong>
+                          {c.author.username && <span className="text-xs text-gray-400">@{c.author.username}</span>}
+                        </div>
+                        <p className="mt-0.5 text-sm leading-snug text-gray-800 dark:text-zinc-200">{renderMentions(c.content)}</p>
+                        <button
+                          type="button"
+                          className="mt-1 text-xs font-medium text-gray-500 hover:text-gray-800 dark:hover:text-zinc-100"
+                          onClick={() => setReplyingTo(c)}
+                        >
+                          Responder
+                        </button>
+                      </div>
+                    </div>
                     {comments
-                      .filter((c) => !c.parentCommentId)
-                      .map((c) => (
-                        <div key={c._id}>
-                          <div className="p-3 bg-muted rounded-lg">
-                            <div className="flex items-start gap-2">
-                              <Avatar className="h-6 w-6">
-                                {c.author.avatar ? (
-                                  <AvatarImage src={c.author.avatar || "/placeholder.svg"} alt={c.author.name} />
-                                ) : null}
-                                <AvatarFallback>{c.author.name[0]}</AvatarFallback>
-                              </Avatar>
-                              <div className="flex-1">
-                                <div className="flex items-center gap-1">
-                                  <strong className="text-sm">{c.author.name}</strong>
-                                  {c.author.username && <span className="text-xs text-muted-foreground">@{c.author.username}</span>}
-                                </div>
-                                <p className="text-sm mt-1">{renderMentions(c.content)}</p>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground mt-1"
-                                  onClick={() => setReplyingTo(c)}
-                                >
-                                  Responder
-                                </Button>
+                      .filter((r) => r.parentCommentId === c._id)
+                      .map((reply) => (
+                        <div key={reply._id} className="ml-10 mt-3 border-l-2 border-gray-100 pl-3">
+                          <div className="flex items-start gap-2.5">
+                            <Avatar className="h-6 w-6 shrink-0 rounded-full border border-gray-200">
+                              {reply.author.avatar ? (
+                                <AvatarImage src={reply.author.avatar || "/placeholder.svg"} alt={reply.author.name} className="object-cover" />
+                              ) : null}
+                              <AvatarFallback className="text-[10px]">{reply.author.name[0]}</AvatarFallback>
+                            </Avatar>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <strong className="text-sm font-semibold text-gray-900 dark:text-zinc-50">{reply.author.name}</strong>
+                                {reply.author.username && <span className="text-xs text-gray-400">@{reply.author.username}</span>}
                               </div>
+                              <p className="mt-0.5 text-sm leading-snug text-gray-800 dark:text-zinc-200">{renderMentions(reply.content)}</p>
+                              <button
+                                type="button"
+                                className="mt-1 text-xs font-medium text-gray-500 hover:text-gray-800 dark:hover:text-zinc-100"
+                                onClick={() => setReplyingTo(reply)}
+                              >
+                                Responder
+                              </button>
                             </div>
                           </div>
-                          {/* Replies */}
-                          {comments
-                            .filter((r) => r.parentCommentId === c._id)
-                            .map((reply) => (
-                              <div key={reply._id} className="ml-8 mt-1 p-3 bg-muted/50 rounded-lg border-l-2 border-primary/30">
-                                <div className="flex items-start gap-2">
-                                  <Avatar className="h-5 w-5">
-                                    {reply.author.avatar ? (
-                                      <AvatarImage src={reply.author.avatar || "/placeholder.svg"} alt={reply.author.name} />
-                                    ) : null}
-                                    <AvatarFallback className="text-[10px]">{reply.author.name[0]}</AvatarFallback>
-                                  </Avatar>
-                                  <div className="flex-1">
-                                    <div className="flex items-center gap-1">
-                                      <strong className="text-xs">{reply.author.name}</strong>
-                                      {reply.author.username && <span className="text-xs text-muted-foreground">@{reply.author.username}</span>}
-                                    </div>
-                                    <p className="text-xs mt-1">{renderMentions(reply.content)}</p>
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
                         </div>
                       ))}
-                  </>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Nenhum comentário ainda seja o primeiro a comentar.</p>
-                )}
-              </div>
-              <div className="space-y-2">
-                {replyingTo && (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/50 px-3 py-2 rounded-md">
-                    <span>Respondendo a <strong>{replyingTo.author.name}</strong></span>
-                    <Button variant="ghost" size="sm" className="h-5 w-5 p-0 ml-auto" onClick={() => setReplyingTo(null)}>
-                      <X className="h-3 w-3" />
-                    </Button>
                   </div>
-                )}
-                <Textarea
-                  placeholder={replyingTo ? `Responder a ${replyingTo.author.name}...` : "Escreva seu comentário..."}
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                  rows={3}
-                />
-                <Button onClick={handleComment} disabled={!comment.trim() || isCommenting} className="w-full">
-                  {isCommenting ? "Enviando..." : replyingTo ? "Enviar Resposta" : "Enviar Comentário"}
-                  <Send className="ml-2 h-4 w-4" />
-                </Button>
+                ))
+            ) : (
+              <p className="py-6 text-center text-sm text-gray-500">Nenhum comentário ainda. Seja o primeiro a comentar.</p>
+            )}
+          </div>
+          <div className="shrink-0 border-t border-gray-100 bg-white dark:bg-zinc-900">
+            {replyingTo && (
+              <div className="flex items-center gap-2 px-3 pt-2 text-xs text-gray-500">
+                <span className="truncate">
+                  Respondendo a <strong>@{replyingTo.author.username || replyingTo.author.name}</strong>
+                </span>
+                <button
+                  type="button"
+                  aria-label="Cancelar resposta"
+                  className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-zinc-800"
+                  onClick={() => setReplyingTo(null)}
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={2} />
+                </button>
               </div>
-            </DialogContent>
-          </Dialog>
+            )}
+            <form
+              className="flex items-center gap-2 p-3"
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleComment()
+              }}
+            >
+              <input
+                placeholder="Escreva seu comentário..."
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                className="flex-1 rounded-full bg-gray-100 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-zinc-800"
+              />
+              <button
+                type="submit"
+                aria-label="Enviar comentário"
+                disabled={!comment.trim() || isCommenting}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition-opacity disabled:opacity-40"
+              >
+                <Send className="h-4 w-4" strokeWidth={2} />
+              </button>
+            </form>
+          </div>
+        </BottomSheet>
 
-          <Dialog open={showShareDialog} onOpenChange={setShowShareDialog}>
-            <DialogTrigger asChild>
-              <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-green-600">
-                <Share className="h-4 w-4" />
-                {shareCount > 0 ? shareCount : "Partilhar"}
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Compartilhar post</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4">
+        <BottomSheet
+          open={showRepostDialog}
+          onClose={() => {
+            setShowRepostDialog(false)
+            setShowQuote(false)
+          }}
+          title="Recompartilhar"
+        >
+          <div className="space-y-1 px-2 py-3">
+            <button
+              type="button"
+              disabled={reposted || isSharing}
+              onClick={handleDirectRepost}
+              className="flex w-full items-center gap-3 rounded-xl p-3 text-left transition-colors hover:bg-gray-50 disabled:opacity-60 dark:hover:bg-zinc-800"
+            >
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${reposted ? "bg-green-100 text-green-600" : "bg-gray-100 text-gray-700 dark:bg-zinc-800 dark:text-zinc-200"}`}>
+                <Repeat2 className="h-5 w-5" strokeWidth={2} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-gray-900 dark:text-zinc-50">
+                  {reposted ? "Já recompartilhado" : "Recompartilhar direto"}
+                </span>
+                <span className="block text-xs text-gray-400">Publica no seu feed agora, sem texto</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowQuote((v) => !v)}
+              className="flex w-full items-center gap-3 rounded-xl p-3 text-left transition-colors hover:bg-gray-50 dark:hover:bg-zinc-800"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-700 dark:bg-zinc-800 dark:text-zinc-200">
+                <Quote className="h-5 w-5" strokeWidth={2} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-gray-900 dark:text-zinc-50">Citar post</span>
+                <span className="block text-xs text-gray-400">Adiciona um comentário e publica no seu feed</span>
+              </span>
+            </button>
+
+            {showQuote && (
+              <div className="space-y-2 px-2 pb-2 pt-1">
                 <Textarea
-                  placeholder="Adicione um comentário ao compartilhar (opcional)..."
+                  placeholder="Escreva seu comentário sobre este post..."
                   value={shareText}
                   onChange={(e) => setShareText(e.target.value)}
                   rows={3}
+                  autoFocus
                 />
                 <Button onClick={handleInternalShare} disabled={isSharing} className="w-full">
-                  {isSharing ? "Compartilhando..." : "Compartilhar no Feed"}
-                  <Share className="ml-2 h-4 w-4" />
+                  {isSharing ? "Publicando..." : "Publicar citação"}
+                  <Repeat2 className="ml-2 h-4 w-4" strokeWidth={2} />
                 </Button>
-                <div className="pt-2 border-t">
-                  <p className="text-sm text-muted-foreground mb-2">Ou compartilhar externamente:</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button variant="outline" size="sm" onClick={() => handleShare("copy")}>
-                      Copiar Link
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => handleShare("whatsapp")}>
-                      WhatsApp
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => handleShare("twitter")}>
-                      Twitter
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => handleShare("facebook")}>
-                      Facebook
-                    </Button>
-                  </div>
-                </div>
               </div>
-            </DialogContent>
-          </Dialog>
-        </div>
+            )}
+          </div>
+        </BottomSheet>
+
+        <BottomSheet open={showExternalShareDialog} onClose={() => setShowExternalShareDialog(false)} title="Compartilhar">
+          <div className="space-y-1 px-2 py-3">
+            {[
+              { key: "copy", label: "Copiar link", icon: Link2 },
+              { key: "whatsapp", label: "WhatsApp", icon: MessageCircle },
+              { key: "twitter", label: "X / Twitter", icon: AtSign },
+              { key: "facebook", label: "Facebook", icon: Globe },
+              { key: "webshare", label: "Mais opções...", icon: Share2 },
+            ].map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                onClick={() => handleShare(option.key)}
+                className="flex w-full items-center gap-3 rounded-xl p-3 text-left transition-colors hover:bg-gray-50 dark:hover:bg-zinc-800"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-700 dark:bg-zinc-800 dark:text-zinc-200">
+                  <option.icon className="h-5 w-5" strokeWidth={2} />
+                </span>
+                <span className="text-sm font-medium text-gray-900 dark:text-zinc-50">{option.label}</span>
+              </button>
+            ))}
+          </div>
+        </BottomSheet>
       </CardContent>
       
       {/* Modal da Foto de Perfil */}
@@ -532,7 +674,7 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
               onClick={() => setShowProfileModal(false)}
               className="h-6 w-6 rounded-full"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" strokeWidth={2} />
             </Button>
           </DialogHeader>
           <div className="flex flex-col items-center gap-4 p-4">

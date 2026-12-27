@@ -516,7 +516,7 @@ const insertBioMention = (username: string) => {
           </TabsList>
 
           {/* Aba Posts */}
-          <TabsContent value="posts" className="space-y-6">
+          <TabsContent value="posts" className="space-y-3">
             {posts.length === 0 ? (
               <Card>
                 <CardContent className="text-center py-12">

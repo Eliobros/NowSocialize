@@ -484,7 +484,7 @@ export default function FeedPage() {
             </form>
           </CardContent>
         </Card>
-        <div className="space-y-6">
+        <div className="space-y-3">
           {posts.length === 0 ? (
             <Card>
               <CardContent className="text-center py-12">
