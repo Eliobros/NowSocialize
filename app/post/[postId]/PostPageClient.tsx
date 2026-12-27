@@ -7,8 +7,23 @@ import { Navbar } from "@/components/navbar"
 import { PostCard } from "@/components/post-card"
 import { Card, CardContent } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Loader2, ArrowLeft } from "lucide-react"
+import { Loader2, ArrowLeft, Send, X } from "lucide-react"
+import Link from "next/link"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+
+interface PostComment {
+  _id: string
+  content: string
+  createdAt: string
+  parentCommentId?: string
+  author: {
+    _id: string
+    name: string
+    username?: string
+    avatar?: string
+  }
+}
 
 interface Post {
   _id: string
@@ -27,11 +42,15 @@ interface Post {
   commentsCount: number
 }
 
-export default function PostPageClient({ params }: { params: { postId: string } }) {
+export default function PostPageClient({ postId }: { postId: string }) {
   const [post, setPost] = useState<Post | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const [comments, setComments] = useState<PostComment[]>([])
+  const [comment, setComment] = useState("")
+  const [isCommenting, setIsCommenting] = useState(false)
+  const [replyingTo, setReplyingTo] = useState<PostComment | null>(null)
   const router = useRouter()
 
   useEffect(() => {
@@ -42,7 +61,8 @@ export default function PostPageClient({ params }: { params: { postId: string } 
     }
     fetchPost()
     fetchCurrentUser()
-  }, [params.postId, router])
+    fetchComments()
+  }, [postId, router])
 
   const fetchCurrentUser = async () => {
     try {
@@ -64,9 +84,9 @@ export default function PostPageClient({ params }: { params: { postId: string } 
   const fetchPost = async () => {
     try {
       const token = localStorage.getItem("token")
-      console.log(`Buscando post: ${params.postId}`)
+      console.log(`Buscando post: ${postId}`)
 
-      const response = await fetch(`/api/posts/${params.postId}`, {
+      const response = await fetch(`/api/posts/${postId}`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -89,6 +109,76 @@ export default function PostPageClient({ params }: { params: { postId: string } 
     } finally {
       setLoading(false)
     }
+  }
+
+  const fetchComments = async () => {
+    try {
+      const token = localStorage.getItem("token")
+      const response = await fetch(`/api/posts/${postId}/comments`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
+      if (response.ok) {
+        const data = await response.json()
+        setComments(data.comments || [])
+      }
+    } catch (error) {
+      console.error("Erro ao carregar comentários:", error)
+    }
+  }
+
+  const handleComment = async () => {
+    if (!comment.trim() || isCommenting) return
+    setIsCommenting(true)
+    try {
+      const token = localStorage.getItem("token")
+      const response = await fetch(`/api/posts/${postId}/comments`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          content: replyingTo
+            ? `@${replyingTo.author.username || replyingTo.author.name} ${comment}`
+            : comment,
+          parentCommentId: replyingTo?._id,
+        }),
+      })
+      if (response.ok) {
+        setComment("")
+        setReplyingTo(null)
+        fetchComments()
+      }
+    } catch (error) {
+      console.error("Erro ao comentar:", error)
+    } finally {
+      setIsCommenting(false)
+    }
+  }
+
+  const renderMentions = (text: string) => {
+    const parts = text.split(/(@\w+)/g)
+    return parts.map((part, i) => {
+      if (part.startsWith("@")) {
+        return (
+          <Link key={i} href={`/search?q=${part.slice(1)}`} className="text-blue-600 font-semibold hover:underline">
+            {part}
+          </Link>
+        )
+      }
+      return part
+    })
+  }
+
+  const getInitials = (name: string) => {
+    return (name || "?")
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2)
   }
 
   const handlePostDeleted = () => {
@@ -157,26 +247,117 @@ export default function PostPageClient({ params }: { params: { postId: string } 
           />
         </div>
 
-        {/* Seção de posts relacionados ou sugestões */}
-        <Card>
-          <CardContent className="p-6 text-center">
-            <h3 className="text-lg font-semibold mb-2">Gostou deste post?</h3>
-            <p className="text-muted-foreground mb-4">
-              Explore mais conteúdo na SocializeNow
-            </p>
-            <div className="flex gap-2 justify-center flex-wrap">
-              <Button onClick={() => router.push('/feed')}>
-                Ver Feed
-              </Button>
-              <Button 
-                variant="outline" 
-                onClick={() => router.push(`/profile/${post.author._id}`)}
+        {/* Comentários abertos na página */}
+        <section className="rounded-2xl border border-border bg-card">
+          <h2 className="border-b border-gray-100 px-4 py-3 text-base font-semibold dark:border-zinc-800">
+            Comentários <span className="text-sm font-normal text-gray-400">({comments.length})</span>
+          </h2>
+
+          <div className="space-y-4 px-4 py-3">
+            {comments.length === 0 ? (
+              <p className="py-4 text-center text-sm text-gray-500">
+                Nenhum comentário ainda. Seja o primeiro a comentar.
+              </p>
+            ) : (
+              comments
+                .filter((c) => !c.parentCommentId)
+                .map((c) => (
+                  <div key={c._id}>
+                    <div className="flex items-start gap-2.5">
+                      <Avatar className="h-8 w-8 shrink-0 rounded-full border border-gray-200">
+                        {c.author.avatar ? (
+                          <AvatarImage src={c.author.avatar} alt={c.author.name} className="object-cover" />
+                        ) : null}
+                        <AvatarFallback>{getInitials(c.author.name)}</AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <strong className="text-sm font-semibold">{c.author.name}</strong>
+                          {c.author.username && <span className="text-xs text-gray-400">@{c.author.username}</span>}
+                        </div>
+                        <p className="mt-0.5 text-sm leading-snug">{renderMentions(c.content)}</p>
+                        <button
+                          type="button"
+                          className="mt-1 text-xs font-medium text-gray-500 hover:text-gray-800 dark:hover:text-zinc-100"
+                          onClick={() => setReplyingTo(c)}
+                        >
+                          Responder
+                        </button>
+                      </div>
+                    </div>
+                    {comments
+                      .filter((r) => r.parentCommentId === c._id)
+                      .map((reply) => (
+                        <div key={reply._id} className="ml-10 mt-3 border-l-2 border-gray-100 pl-3 dark:border-zinc-800">
+                          <div className="flex items-start gap-2.5">
+                            <Avatar className="h-6 w-6 shrink-0 rounded-full border border-gray-200">
+                              {reply.author.avatar ? (
+                                <AvatarImage src={reply.author.avatar} alt={reply.author.name} className="object-cover" />
+                              ) : null}
+                              <AvatarFallback className="text-[10px]">{getInitials(reply.author.name)}</AvatarFallback>
+                            </Avatar>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <strong className="text-sm font-semibold">{reply.author.name}</strong>
+                                {reply.author.username && <span className="text-xs text-gray-400">@{reply.author.username}</span>}
+                              </div>
+                              <p className="mt-0.5 text-sm leading-snug">{renderMentions(reply.content)}</p>
+                              <button
+                                type="button"
+                                className="mt-1 text-xs font-medium text-gray-500 hover:text-gray-800 dark:hover:text-zinc-100"
+                                onClick={() => setReplyingTo(reply)}
+                              >
+                                Responder
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                ))
+            )}
+          </div>
+
+          <div className="border-t border-gray-100 dark:border-zinc-800">
+            {replyingTo && (
+              <div className="flex items-center gap-2 px-3 pt-2 text-xs text-gray-500">
+                <span className="truncate">
+                  Respondendo a <strong>@{replyingTo.author.username || replyingTo.author.name}</strong>
+                </span>
+                <button
+                  type="button"
+                  aria-label="Cancelar resposta"
+                  className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-zinc-800"
+                  onClick={() => setReplyingTo(null)}
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={2} />
+                </button>
+              </div>
+            )}
+            <form
+              className="flex items-center gap-2 p-3"
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleComment()
+              }}
+            >
+              <input
+                placeholder="Escreva seu comentário..."
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                className="flex-1 rounded-full bg-gray-100 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-zinc-800"
+              />
+              <button
+                type="submit"
+                aria-label="Enviar comentário"
+                disabled={!comment.trim() || isCommenting}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition-opacity disabled:opacity-40"
               >
-                Ver Perfil de {post.author.name}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+                <Send className="h-4 w-4" strokeWidth={2} />
+              </button>
+            </form>
+          </div>
+        </section>
       </div>
     </div>
   )

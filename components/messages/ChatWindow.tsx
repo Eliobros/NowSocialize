@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Phone, Video, Info, ArrowDown, ArrowLeft, MessageCircle, Languages, Check, CheckCheck } from "lucide-react"
 import { Message, Conversation } from "@/types/message"
 import { VoicePlayer } from "@/components/messages/VoicePlayer"
+import { MessageText } from "@/components/messages/MessageText"
 import { renderMarkdown } from "@/components/school/markdown"
 
 const REACTION_EMOJIS = ["❤️", "😂", "😮", "😢", "😡"]
@@ -440,7 +441,9 @@ export function ChatWindow({
                               {renderMarkdown(displayText)}
                             </div>
                           ) : (
-                            <p className="text-sm break-words [overflow-wrap:anywhere] leading-relaxed min-w-0 max-w-full">{displayText}</p>
+                            <div className="text-sm break-words [overflow-wrap:anywhere] leading-relaxed min-w-0 max-w-full">
+                              <MessageText text={displayText} />
+                            </div>
                           )
                         )}
                         {/* Translation indicator */}
