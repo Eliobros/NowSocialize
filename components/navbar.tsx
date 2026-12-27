@@ -11,6 +11,7 @@ import { toast } from "@/components/ui/use-toast"
 import { CreateMenuDialog } from "@/components/create-menu-dialog"
 
 interface UserData {
+  _id?: string
   name: string
   email: string
   username: string
@@ -88,7 +89,8 @@ export function Navbar({ variant = "default" }: { variant?: "default" | "immersi
   const isBottomActive = (item: NavItem) => {
     if (item.isCreate) return isCreateActive
     if (item.href === "/feed") return pathname === "/feed" || pathname === "/"
-    if (item.href === "/profile") return pathname?.startsWith("/profile")
+    // Perfil só destaca no próprio perfil (/profile ou /profile/<meu id>)
+    if (item.href === "/profile") return pathname === "/profile" || (!!user?._id && pathname === `/profile/${user._id}`)
     return pathname === item.href || pathname?.startsWith(`${item.href}/`)
   }
 

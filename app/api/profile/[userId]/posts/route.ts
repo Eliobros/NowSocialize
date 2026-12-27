@@ -73,7 +73,19 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             "author.email": 1,
             "author.isVerified": 1, // <--- CRUCIAL: Agora o frontend sabe que é verificado
             "author.badgeType": 1,  // <--- CRUCIAL: Agora o frontend sabe que é dono/dev
-            "author.avatar": { $arrayElemAt: ["$profile.avatar", 0] },
+            // Avatar atual vive em users.avatar (upload); profiles.avatar é só fallback legado
+            "author.avatar": {
+              $let: {
+                vars: { profileAvatar: { $arrayElemAt: ["$profile.avatar", 0] } },
+                in: {
+                  $cond: [
+                    { $gt: [{ $strLenCP: { $ifNull: ["$author.avatar", ""] } }, 0] },
+                    "$author.avatar",
+                    "$$profileAvatar",
+                  ],
+                },
+              },
+            },
           },
         },
         {

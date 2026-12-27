@@ -8,9 +8,8 @@ import { PostCard } from "@/components/post-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Loader2, MessageCircle, UserPlus, UserMinus } from "lucide-react"
+import { ArrowLeft, Loader2, MessageCircle, UserPlus, UserCheck } from "lucide-react"
 import { VerifiedBadge } from "@/components/verified-badge"
 
 interface UserProfile {
@@ -23,6 +22,7 @@ interface UserProfile {
   followers: number
   following: number
   postsCount: number
+  cover?: string
   isFollowing?: boolean
   isVerified?: boolean
   badgeType?: string
@@ -187,56 +187,78 @@ export default function ProfilePageClient({ params }: { params: { userId: string
           </Alert>
         )}
 
-        <Card className="mb-8">
-          <CardHeader>
-            <div className="flex flex-col sm:flex-row items-center gap-6">
-              <Avatar className="h-24 w-24">
-                {profile.avatar ? (
-                  <AvatarImage src={profile.avatar} alt={profile.name} />
-                ) : (
-                  <AvatarFallback className="bg-blue-600 text-white text-2xl">
-                    {getInitials(profile.name)}
-                  </AvatarFallback>
-                )}
-              </Avatar>
-              <div className="flex-1 text-center sm:text-left">
-                <CardTitle className="text-2xl mb-2 flex items-center gap-1">
-  {profile.name}
-  {profile.isVerified && <VerifiedBadge type={(profile.badgeType as any) || "verificado"} size={20} />}
-</CardTitle>
-                <p className="text-muted-foreground mb-2">@{profile.username}</p>
-                {profile.bio && <p className="text-foreground mb-4">{profile.bio}</p>}
-                <div className="flex justify-center sm:justify-start gap-4 mb-4">
-                  <Badge variant="secondary">{profile.postsCount} Posts</Badge>
-                  <Badge variant="secondary">{profile.followers} Seguidores</Badge>
-                  <Badge variant="secondary">{profile.following} Seguindo</Badge>
-                </div>
-                <div className="flex justify-center sm:justify-start gap-2">
-                  <Button onClick={handleFollow} variant={following ? "outline" : "default"}>
-                    {following ? (
-                      <>
-                        <UserMinus className="mr-2 h-4 w-4" />
-                        Deixar de seguir
-                      </>
-                    ) : (
-                      <>
-                        <UserPlus className="mr-2 h-4 w-4" />
-                        Seguir
-                      </>
-                    )}
-                  </Button>
-                  <Button onClick={handleMessage} variant="outline">
-                    <MessageCircle className="mr-2 h-4 w-4" />
-                    Mensagem
-                  </Button>
-                </div>
-              </div>
+        <div className="mb-6">
+          <div className="h-24 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 relative overflow-hidden">
+            {profile.cover && (
+              <img src={profile.cover} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            )}
+            <button
+              type="button"
+              aria-label="Voltar"
+              onClick={() => router.back()}
+              className="absolute top-3 left-3 p-2 rounded-full bg-black/30 text-white backdrop-blur-sm"
+            >
+              <ArrowLeft className="h-5 w-5" strokeWidth={2} />
+            </button>
+          </div>
+
+          <Avatar className="-mt-10 mx-auto relative w-20 h-20 rounded-full border-4 border-white bg-white shadow-sm">
+            {profile.avatar ? (
+              <AvatarImage src={profile.avatar} alt={profile.name} className="object-cover" />
+            ) : null}
+            <AvatarFallback className="bg-blue-600 text-white text-xl">
+              {getInitials(profile.name)}
+            </AvatarFallback>
+          </Avatar>
+
+          <div className="text-center px-4">
+            <h1 className="text-xl font-bold text-gray-900 dark:text-zinc-50 mt-2 flex items-center justify-center gap-1.5">
+              {profile.name}
+              {profile.isVerified && <VerifiedBadge type={(profile.badgeType as any) || "verificado"} size={18} />}
+            </h1>
+            {profile.username && <p className="text-xs text-gray-500">@{profile.username}</p>}
+            {profile.bio && <p className="text-sm text-gray-700 dark:text-zinc-300 mt-1.5 max-w-md mx-auto">{profile.bio}</p>}
+
+            <div className="flex items-center justify-center gap-6 py-3 text-xs text-gray-600 dark:text-zinc-400">
+              <span><span className="text-sm font-bold text-gray-900 dark:text-zinc-50">{profile.postsCount}</span> Posts</span>
+              <span><span className="text-sm font-bold text-gray-900 dark:text-zinc-50">{profile.followers}</span> Seguidores</span>
+              <span><span className="text-sm font-bold text-gray-900 dark:text-zinc-50">{profile.following}</span> Seguindo</span>
             </div>
-          </CardHeader>
-        </Card>
+
+            <div className="flex justify-center gap-2">
+              {following ? (
+                <button
+                  type="button"
+                  onClick={handleFollow}
+                  className="flex items-center gap-1.5 bg-gray-100 text-gray-800 border border-gray-200 hover:bg-gray-200 px-4 py-2 rounded-full text-xs font-semibold"
+                >
+                  <UserCheck className="h-4 w-4" strokeWidth={2} />
+                  Seguindo
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleFollow}
+                  className="flex items-center gap-1.5 bg-blue-600 text-white hover:bg-blue-700 px-4 py-2 rounded-full text-xs font-semibold"
+                >
+                  <UserPlus className="h-4 w-4" strokeWidth={2} />
+                  Seguir
+                </button>
+              )}
+              <Button onClick={handleMessage} variant="outline" className="rounded-full text-xs font-semibold">
+                <MessageCircle className="mr-2 h-4 w-4" strokeWidth={2} />
+                Mensagem
+              </Button>
+            </div>
+          </div>
+        </div>
 
         <div className="space-y-3">
-          <h2 className="text-xl font-semibold">Posts de {profile.name}</h2>
+          <div className="border-b border-gray-200 dark:border-zinc-800">
+            <span className="inline-flex items-center justify-center px-4 py-2.5 text-xs font-semibold border-b-2 border-blue-600 text-blue-600">
+              Posts
+            </span>
+          </div>
           {posts.length === 0 ? (
             <Card>
               <CardContent className="text-center py-12">
