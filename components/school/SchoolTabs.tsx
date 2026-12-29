@@ -24,7 +24,7 @@ export function SchoolTabs({ group, active, onChange, onBack, onInfo, canAssignR
     // Grupo-escola não tem apontamentos: tem avisos da coordenação
     isEscola
       ? { id: "notices", label: "Avisos", icon: <Megaphone className="h-4 w-4" /> }
-      : { id: "notes", label: "Apontamentos", icon: <BookOpen className="h-4 w-4" /> },
+      : { id: "notes", label: "Matéria", icon: <BookOpen className="h-4 w-4" /> },
     { id: "worksheets", label: "Fichas", icon: <FileText className="h-4 w-4" /> },
     { id: "tests", label: "Testes", icon: <CalendarClock className="h-4 w-4" /> },
   ]
@@ -85,7 +85,7 @@ export function SchoolTabs({ group, active, onChange, onBack, onInfo, canAssignR
           <button
             key={t.id}
             onClick={() => onChange(t.id)}
-            className={`flex items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-medium transition-all min-w-0 ${
+            className={`flex items-center justify-center gap-1 rounded-lg px-0.5 py-2 text-[11px] font-medium transition-all min-w-0 ${
               active === t.id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"
             }`}
           >

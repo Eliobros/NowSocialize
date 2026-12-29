@@ -6,7 +6,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
-import { AtSign, Globe, Heart, Link2, MessageCircle, Quote, Repeat2, Share, Share2, Send, X, MoreHorizontal, Trash2 } from "lucide-react"
+import { AtSign, Flag, Globe, Heart, Link2, MessageCircle, Quote, Repeat2, Share, Share2, Send, X, MoreHorizontal, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { VerifiedBadge } from "@/components/verified-badge"
 import { useState, useEffect, type ReactNode } from "react"
@@ -120,6 +120,37 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
   const [shareCount, setShareCount] = useState(post.sharesCount || 0)
   const [isSharing, setIsSharing] = useState(false)
   const [shareText, setShareText] = useState("")
+  const [showReportDialog, setShowReportDialog] = useState(false)
+  const [reportReason, setReportReason] = useState("")
+  const [isReporting, setIsReporting] = useState(false)
+  const [reportSent, setReportSent] = useState(false)
+
+  const handleReportPost = async () => {
+    if (!reportReason.trim() || isReporting) return
+    setIsReporting(true)
+    try {
+      const token = localStorage.getItem("token")
+      const response = await fetch(`/api/posts/${post._id}/report`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ reason: reportReason }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (response.ok) {
+        setReportSent(true)
+        setReportReason("")
+      } else {
+        alert(data.error || "Erro ao enviar denúncia")
+      }
+    } catch {
+      alert("Erro de conexão ao enviar denúncia")
+    } finally {
+      setIsReporting(false)
+    }
+  }
 
   const getInitials = (name: string) => {
     return name
@@ -371,25 +402,30 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
             </Link>
             <p className="text-xs text-gray-400">{formatDate(post.createdAt)}</p>
           </div>
-          {/* Menu de opções - só aparece se for o autor do post */}
-          {currentUserId === post.author._id && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                  <MoreHorizontal className="h-4 w-4" strokeWidth={2} />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem 
+          {/* Menu de opções: autor exclui, restantes denunciam */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label="Opções do post">
+                <MoreHorizontal className="h-4 w-4" strokeWidth={2} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {currentUserId === post.author._id ? (
+                <DropdownMenuItem
                   onClick={() => setShowDeleteConfirm(true)}
                   className="text-red-600 focus:text-red-600"
                 >
                   <Trash2 className="h-4 w-4 mr-2" strokeWidth={2} />
                   Excluir post
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+              ) : (
+                <DropdownMenuItem onClick={() => { setReportSent(false); setShowReportDialog(true) }}>
+                  <Flag className="h-4 w-4 mr-2" strokeWidth={2} />
+                  Denunciar post
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </CardHeader>
       <CardContent className="p-0">
@@ -705,6 +741,42 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
               </Button>
             </Link>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog de denúncia */}
+      <Dialog open={showReportDialog} onOpenChange={setShowReportDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Denunciar post</DialogTitle>
+          </DialogHeader>
+          {reportSent ? (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Denúncia enviada. A nossa equipa vai analisar o post e, se não seguir os padrões da comunidade, ele será removido.
+              </p>
+              <Button className="w-full" onClick={() => setShowReportDialog(false)}>Fechar</Button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <Textarea
+                placeholder="Qual o motivo da denúncia? Ex.: discurso de ódio, spam, conteúdo impróprio..."
+                value={reportReason}
+                onChange={(e) => setReportReason(e.target.value)}
+                rows={4}
+                autoFocus
+              />
+              <div className="flex gap-3 justify-end">
+                <Button variant="outline" onClick={() => setShowReportDialog(false)} disabled={isReporting}>
+                  Cancelar
+                </Button>
+                <Button variant="destructive" onClick={handleReportPost} disabled={!reportReason.trim() || isReporting}>
+                  <Flag className="h-4 w-4 mr-2" strokeWidth={2} />
+                  {isReporting ? "Enviando..." : "Enviar denúncia"}
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 

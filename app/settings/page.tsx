@@ -44,6 +44,7 @@ export default function SettingsPage() {
   
   const [verifyForm, setVerifyForm] = useState({
   category: "",
+  fullName: "",
   reason: "",
   socialLinks: "",
 })
@@ -94,7 +95,7 @@ export default function SettingsPage() {
   setError("")
   try {
     const token = localStorage.getItem("token")
-    const response = await fetch("/api/profile/verify-request", {
+    const response = await fetch("/api/profile/verify-request/manual", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -102,6 +103,7 @@ export default function SettingsPage() {
       },
       body: JSON.stringify({
         category: verifyForm.category,
+        fullName: verifyForm.fullName,
         reason: verifyForm.reason,
         socialLinks: verifyForm.socialLinks
           ? verifyForm.socialLinks.split(",").map((l) => l.trim())
@@ -110,10 +112,10 @@ export default function SettingsPage() {
     })
     const data = await response.json()
     if (response.ok) {
-      window.open(data.verificationUrl, "_blank")
-      setSuccess("✅ Complete a verificação de identidade na janela aberta. Após concluir, aguarde a aprovação da equipe SocializeNow.")
+      setSuccess("Solicitação enviada gratuitamente. A nossa equipa vai analisar manualmente e responde na caixa do contato SocializeNow.")
+      setVerifyForm({ category: "", fullName: "", reason: "", socialLinks: "" })
     } else {
-      setError(data.error || "Erro ao iniciar verificação")
+      setError(data.error || "Erro ao enviar solicitação")
     }
   } catch {
     setError("Erro de conexão")
@@ -343,26 +345,13 @@ export default function SettingsPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="bg-blue-50 p-4 sm:p-6 rounded-lg">
-            <h3 className="text-lg font-semibold mb-2">🌟 Mostre que seu perfil é verificado!</h3>
-            <p className="text-gray-700 mb-3">
-              O selo de verificação ajuda a confirmar autenticidade e aumenta a confiança na sua conta.
-            </p>
-            <p className="text-sm font-medium text-gray-700 mb-1">Para solicitar:</p>
-            <ul className="text-sm text-gray-600 space-y-1 mb-3">
-              <li>• Sua conta deve seguir as regras da plataforma</li>
-              <li>• Você deve possuir um documento válido</li>
-              <li>• As informações enviadas devem ser verdadeiras</li>
+          <div className="bg-blue-50 p-4 rounded-lg">
+            <h3 className="text-base font-semibold mb-2">Selo de Verificação gratuito</h3>
+            <ul className="text-sm text-gray-700 space-y-1">
+              <li>• Mostra que a conta é autêntica e reconhecida pela SocializeNow</li>
+              <li>• Aumenta a confiança de seguidores, alunos e parceiros</li>
+              <li>• Análise manual e gratuita pela nossa equipa, sem pagamento</li>
             </ul>
-            <p className="text-sm font-medium text-gray-700 mb-1">Documentos aceitos:</p>
-            <ul className="text-sm text-gray-600 space-y-1">
-              <li>• Bilhete de Identidade (BI)</li>
-              <li>• Passaporte</li>
-              <li>• Carta de Condução</li>
-            </ul>
-            <p className="text-xs text-gray-500 mt-3">
-              🔒 Seus dados serão protegidos e utilizados apenas para verificação de identidade.
-            </p>
           </div>
 
           <div className="space-y-4">
@@ -375,23 +364,31 @@ export default function SettingsPage() {
                 className="w-full mt-1 px-3 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-primary focus:border-transparent"
               >
                 <option value="">Selecione uma categoria</option>
-                <option value="criador">🎨 Criador de Conteúdo</option>
-                <option value="artista">🎵 Artista</option>
-                <option value="empresa">🏢 Empresa</option>
-                <option value="figura_publica">🌟 Figura Pública</option>
-                <option value="influenciador">📱 Influenciador</option>
-                <option value="jornalista">📰 Jornalista</option>
-                <option value="outro">✨ Outro</option>
+                <option value="pessoal_criador">Conta Pessoal / Criador</option>
+                <option value="professor">Professor</option>
+                <option value="escola">Escola / Instituição</option>
+                <option value="empresa_parceiro">Empresa / Parceiro</option>
               </select>
             </div>
 
             <div>
-              <Label htmlFor="verifyReason">Motivo do pedido</Label>
+              <Label htmlFor="fullName">Nome completo (ou nome da instituição)</Label>
+              <Input
+                id="fullName"
+                value={verifyForm.fullName}
+                onChange={(e) => setVerifyForm({ ...verifyForm, fullName: e.target.value })}
+                placeholder="Ex.: Escola Secundária de..., ou o teu nome completo"
+                className="mt-1"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="verifyReason">Justificativa / vínculo</Label>
               <Textarea
                 id="verifyReason"
                 value={verifyForm.reason}
                 onChange={(e) => setVerifyForm({ ...verifyForm, reason: e.target.value })}
-                placeholder="Explique por que você merece o selo de verificação..."
+                placeholder="Ex.: escola onde lecionas, link de rede social ou contato..."
                 rows={3}
                 className="mt-1"
               />
@@ -411,7 +408,7 @@ export default function SettingsPage() {
 
             <Button
               onClick={handleVerifySubmit}
-              disabled={submitting || !verifyForm.category || !verifyForm.reason}
+              disabled={submitting || !verifyForm.category || !verifyForm.fullName || !verifyForm.reason}
               className="w-full"
               size="lg"
             >
@@ -420,7 +417,7 @@ export default function SettingsPage() {
               ) : (
                 <Shield className="h-4 w-4 mr-2" />
               )}
-              {submitting ? "Iniciando verificação..." : "Iniciar verificação de identidade"}
+              {submitting ? "Enviando..." : "Enviar solicitação gratuita"}
             </Button>
           </div>
         </div>

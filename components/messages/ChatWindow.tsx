@@ -455,10 +455,7 @@ export function ChatWindow({
                             } transition-colors`}
                           >
                             <Languages className="h-3 w-3" />
-                            {showingOriginal 
-                              ? "Ver tradução" 
-                              : `Original (${message.originalLanguage || "??"})`
-                            }
+                            {showingOriginal ? "Ver tradução" : "Ver original"}
                           </button>
                         )}
                         <div className={`flex items-center gap-1 mt-1 justify-end`}>

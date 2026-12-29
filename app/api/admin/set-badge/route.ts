@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
 import { isAdminAuthorized } from "@/lib/adminAuth"
 
-const VALID_BADGES = ["verificado", "dev", "dev_sn", "empresa", "dono"]
+const VALID_BADGES = ["verificado", "dev", "dev_sn", "empresa", "escola", "professor", "parceiro", "dono"]
 
 export async function POST(request: NextRequest) {
   try {

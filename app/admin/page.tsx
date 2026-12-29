@@ -10,7 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Textarea } from "@/components/ui/textarea"
-import { CheckCircle, XCircle, Shield, MessageSquare, Loader2 } from "lucide-react"
+import { CheckCircle, XCircle, Shield, MessageSquare, Loader2, Flag, Megaphone, Trash2 } from "lucide-react"
 
 interface VerifyRequest {
   _id: string
@@ -30,6 +30,24 @@ interface VerifyRequest {
     email: string
     avatar: string
   }
+}
+
+interface PostReport {
+  _id: string
+  reason: string
+  status: string
+  createdAt: string
+  post: { _id: string; content: string; image?: string | null; createdAt: string } | null
+  author: { _id: string; name: string; username: string; avatar: string } | null
+  reporter: { _id: string; name: string; username: string } | null
+}
+
+interface Announcement {
+  _id: string
+  title: string
+  content: string
+  recipientsCount: number
+  createdAt: string
 }
 
 interface SupportTicket {
@@ -57,6 +75,11 @@ export default function AdminPage() {
   const [manualBadgeUserId, setManualBadgeUserId] = useState("")
   const [manualBadgeType, setManualBadgeType] = useState("verificado")
   const [badgeSuccess, setBadgeSuccess] = useState("")
+  const [postReports, setPostReports] = useState<PostReport[]>([])
+  const [announcements, setAnnouncements] = useState<Announcement[]>([])
+  const [announcementForm, setAnnouncementForm] = useState({ title: "", content: "" })
+  const [announcementSuccess, setAnnouncementSuccess] = useState("")
+  const [sectionErrors, setSectionErrors] = useState<Record<string, string>>({})
 
   const handleLogin = async () => {
   try {
@@ -82,31 +105,32 @@ export default function AdminPage() {
 
   const fetchData = async () => {
     setLoading(true)
-    try {
-      // Buscar solicitações de verificação
-      const token = sessionStorage.getItem("admin_token")
+    const token = sessionStorage.getItem("admin_token")
+    const headers = { "x-admin-token": token || "" }
+    const errors: Record<string, string> = {}
 
-const verifyResponse = await fetch("/api/admin/verify-requests", {
-  headers: { "x-admin-token": token || "" }
-})
-if (verifyResponse.ok) {
-  const verifyData = await verifyResponse.json()
-  setVerifyRequests(verifyData.requests)
-}
-
-// Buscar tickets de suporte
-const supportResponse = await fetch("/api/admin/support-tickets", {
-  headers: { "x-admin-token": token || "" }
-})
-if (supportResponse.ok) {
-  const supportData = await supportResponse.json()
-  setSupportTickets(supportData.tickets)
-}
-    } catch (error) {
-      setError("Erro ao carregar dados")
-    } finally {
-      setLoading(false)
+    const load = async (key: string, url: string, apply: (data: any) => void) => {
+      try {
+        const res = await fetch(url, { headers })
+        if (!res.ok) {
+          errors[key] = `Erro ${res.status} ao carregar`
+          return
+        }
+        apply(await res.json())
+      } catch {
+        errors[key] = "Erro de conexão"
+      }
     }
+
+    await Promise.all([
+      load("verify", "/api/admin/verify-requests", (d) => setVerifyRequests(d.requests || [])),
+      load("support", "/api/admin/support-tickets", (d) => setSupportTickets(d.tickets || [])),
+      load("reports", "/api/admin/reports", (d) => setPostReports(d.reports || [])),
+      load("announcements", "/api/admin/announcements", (d) => setAnnouncements(d.announcements || [])),
+    ])
+
+    setSectionErrors(errors)
+    setLoading(false)
   }
 
   const handleVerifyRequest = async (requestId: string, action: "approve" | "reject") => {
@@ -128,6 +152,50 @@ if (supportResponse.ok) {
     setError("Erro ao processar solicitação")
   }
 }
+
+  const handleReport = async (reportId: string, action: "remove_post" | "reject") => {
+    try {
+      const token = sessionStorage.getItem("admin_token")
+      const response = await fetch(`/api/admin/reports/${reportId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-token": token || "",
+        },
+        body: JSON.stringify({ action }),
+      })
+      if (response.ok) fetchData()
+      else setError("Erro ao processar denúncia")
+    } catch {
+      setError("Erro ao processar denúncia")
+    }
+  }
+
+  const handleAnnouncement = async () => {
+    if (!announcementForm.title.trim() || !announcementForm.content.trim()) return
+    try {
+      const token = sessionStorage.getItem("admin_token")
+      const response = await fetch("/api/admin/announcements", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-token": token || "",
+        },
+        body: JSON.stringify(announcementForm),
+      })
+      const data = await response.json()
+      if (response.ok) {
+        setAnnouncementSuccess(data.message)
+        setAnnouncementForm({ title: "", content: "" })
+        setTimeout(() => setAnnouncementSuccess(""), 4000)
+        fetchData()
+      } else {
+        setError(data.error || "Erro ao enviar aviso")
+      }
+    } catch {
+      setError("Erro ao enviar aviso")
+    }
+  }
 
   const handleSetManualBadge = async () => {
     try {
@@ -205,9 +273,9 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 py-8 max-w-6xl">
         <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-bold">Painel de Administração</h1>
+          <div><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Painel de Administração</h1><p className="mt-1 text-sm text-gray-500">Moderação, verificações, suporte, selos e avisos da SocializeNow</p></div>
           <Button variant="outline" onClick={() => router.push("/feed")}>
             Voltar ao Feed
           </Button>
@@ -232,6 +300,14 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
   <TabsTrigger value="badges" className="w-full gap-2">
     <Shield className="h-4 w-4" />
     Selos
+  </TabsTrigger>
+  <TabsTrigger value="reports" className="w-full gap-2">
+    <Flag className="h-4 w-4" />
+    Denúncias ({postReports.filter((r) => r.status === "pending").length})
+  </TabsTrigger>
+  <TabsTrigger value="announcements" className="w-full gap-2">
+    <Megaphone className="h-4 w-4" />
+    Avisos
   </TabsTrigger>
 </TabsList>
           
@@ -336,6 +412,9 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
                     <option value="dev">💻 Desenvolvedor (Verde)</option>
                     <option value="dev_sn">🟣 Dev SocializeNow (Roxo)</option>
                     <option value="empresa">🏢 Empresa Oficial (Azul)</option>
+                    <option value="escola">🏫 Escola Oficial (Verde-Água)</option>
+                    <option value="professor">🎓 Professor Verificado (Índigo)</option>
+                    <option value="parceiro">🤝 Parceiro Oficial (Carmesim)</option>
                     <option value="dono">👑 Dono (Dourado)</option>
                   </select>
                 </div>
@@ -385,6 +464,13 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
 
           <TabsContent value="support">
             <div className="space-y-6">
+              {sectionErrors.support && (
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    Não foi possível carregar os tickets: {sectionErrors.support}. Verifique a sessão/token de admin e tente recarregar.
+                  </AlertDescription>
+                </Alert>
+              )}
               {loading ? (
                 <div className="flex justify-center">
                   <Loader2 className="h-8 w-8 animate-spin" />
@@ -439,6 +525,123 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
             </div>
           </TabsContent>
 
+          <TabsContent value="reports">
+            <div className="space-y-6">
+              {sectionErrors.reports && (
+                <Alert variant="destructive">
+                  <AlertDescription>Não foi possível carregar as denúncias: {sectionErrors.reports}</AlertDescription>
+                </Alert>
+              )}
+              {loading ? (
+                <div className="flex justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>
+              ) : postReports.length === 0 ? (
+                <Card><CardContent className="text-center py-12"><p className="text-gray-500">Nenhuma denúncia de post encontrada</p></CardContent></Card>
+              ) : (
+                postReports.map((report) => (
+                  <Card key={report._id}>
+                    <CardHeader>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <Avatar>
+                            <AvatarImage src={report.author?.avatar || "/placeholder.svg"} />
+                            <AvatarFallback>{report.author?.name?.[0] || "?"}</AvatarFallback>
+                          </Avatar>
+                          <div>
+                            <h3 className="font-semibold">{report.author?.name || "Autor desconhecido"}</h3>
+                            <p className="text-sm text-gray-500">
+                              Denunciado por {report.reporter?.name || "usuário"} • {new Date(report.createdAt).toLocaleString("pt-BR")}
+                            </p>
+                          </div>
+                        </div>
+                        <Badge variant={report.status === "pending" ? "default" : report.status === "post_removed" ? "destructive" : "secondary"}>
+                          {report.status === "pending" ? "Pendente" : report.status === "post_removed" ? "Post removido" : "Rejeitada"}
+                        </Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div>
+                        <label className="text-sm font-medium">Motivo da denúncia:</label>
+                        <p className="mt-1">{report.reason}</p>
+                      </div>
+                      {report.post ? (
+                        <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                          <p className="text-sm whitespace-pre-wrap break-words">{report.post.content || "Post com imagem"}</p>
+                          {report.post.image && (
+                            <img src={report.post.image} alt="" className="mt-2 max-h-52 w-full rounded-lg object-cover" />
+                          )}
+                          <a href={`/post/${report.post._id}`} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm text-blue-600 underline">
+                            Abrir o post
+                          </a>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-gray-500">O post já não existe.</p>
+                      )}
+                      {report.status === "pending" && report.post && (
+                        <div className="flex gap-2">
+                          <Button variant="destructive" className="flex-1" onClick={() => handleReport(report._id, "remove_post")}>
+                            <Trash2 className="h-4 w-4 mr-2" />
+                            Remover post
+                          </Button>
+                          <Button variant="outline" className="flex-1" onClick={() => handleReport(report._id, "reject")}>
+                            <CheckCircle className="h-4 w-4 mr-2" />
+                            Rejeitar denúncia
+                          </Button>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="announcements">
+            <div className="space-y-6">
+              <Card>
+                <CardHeader><CardTitle>Novo aviso / anúncio</CardTitle></CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <label className="text-sm font-medium">Título</label>
+                    <Input
+                      placeholder="Ex.: Nova funcionalidade na SocializeNow"
+                      value={announcementForm.title}
+                      onChange={(e) => setAnnouncementForm({ ...announcementForm, title: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium">Mensagem</label>
+                    <Textarea
+                      placeholder="Escreva o aviso que vai cair na caixa do contato SocializeNow de todos os usuários..."
+                      rows={4}
+                      value={announcementForm.content}
+                      onChange={(e) => setAnnouncementForm({ ...announcementForm, content: e.target.value })}
+                    />
+                  </div>
+                  <Button onClick={handleAnnouncement} disabled={!announcementForm.title.trim() || !announcementForm.content.trim()}>
+                    <Megaphone className="h-4 w-4 mr-2" />
+                    Enviar para todos
+                  </Button>
+                  {announcementSuccess && (
+                    <Alert><AlertDescription>{announcementSuccess}</AlertDescription></Alert>
+                  )}
+                </CardContent>
+              </Card>
+
+              {announcements.map((announcement) => (
+                <Card key={announcement._id}>
+                  <CardContent className="py-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="font-semibold">{announcement.title}</h3>
+                      <span className="text-xs text-gray-500">{new Date(announcement.createdAt).toLocaleString("pt-BR")}</span>
+                    </div>
+                    <p className="mt-1 text-sm whitespace-pre-wrap">{announcement.content}</p>
+                    <p className="mt-2 text-xs text-gray-500">Enviado para {announcement.recipientsCount} usuários</p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </TabsContent>
+
           <TabsContent value="badges">
             <Card>
               <CardHeader>
@@ -464,6 +667,9 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
                     <option value="dev">💻 Desenvolvedor (Verde)</option>
                     <option value="dev_sn">🟣 Dev SocializeNow (Roxo)</option>
                     <option value="empresa">🏢 Empresa Oficial (Azul)</option>
+                    <option value="escola">🏫 Escola Oficial (Verde-Água)</option>
+                    <option value="professor">🎓 Professor Verificado (Índigo)</option>
+                    <option value="parceiro">🤝 Parceiro Oficial (Carmesim)</option>
                     <option value="dono">👑 Dono (Dourado)</option>
                   </select>
                 </div>

@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Loader2, Edit, MessageSquare, Settings, Shield, Camera, Menu, LogOut, Palette, Award } from "lucide-react"
+import { Loader2, Edit, MessageSquare, Settings, Shield, Camera, Menu, LogOut, Palette, Award, GraduationCap, Info } from "lucide-react"
 import { VerifiedBadge } from "@/components/verified-badge"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 
@@ -55,6 +55,8 @@ export default function ProfilePage() {
   const [success, setSuccess] = useState("")
   const [activeTab, setActiveTab] = useState("posts")
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const coverInputRef = useRef<HTMLInputElement>(null)
+  const [uploadingCover, setUploadingCover] = useState(false)
   const router = useRouter()
   const [mentionQuery, setMentionQuery] = useState("")
   const [mentionUsers, setMentionUsers] = useState<{ _id: string; name: string; username: string }[]>([])
@@ -176,6 +178,42 @@ export default function ProfilePage() {
       setError("Erro de conexão")
     } finally {
       setUploading(false)
+    }
+  }
+
+  const handleCoverUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith("image/")) {
+      setError("Por favor, selecione apenas arquivos de imagem")
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError("A imagem deve ter no máximo 5MB")
+      return
+    }
+    setUploadingCover(true)
+    setError("")
+    try {
+      const formData = new FormData()
+      formData.append("cover", file)
+      const token = localStorage.getItem("token")
+      const response = await fetch("/api/profile/cover", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      })
+      const data = await response.json()
+      if (response.ok) {
+        setSuccess("Foto de capa atualizada com sucesso!")
+        fetchProfile()
+      } else {
+        setError(data.error || "Erro ao fazer upload da capa")
+      }
+    } catch {
+      setError("Erro de conexão")
+    } finally {
+      setUploadingCover(false)
     }
   }
 
@@ -406,6 +444,16 @@ const insertBioMention = (username: string) => {
             {profile.cover && (
               <img src={profile.cover} alt="" className="absolute inset-0 h-full w-full object-cover" />
             )}
+            <button
+              type="button"
+              aria-label="Alterar foto de capa"
+              className="absolute bottom-3 right-3 p-2 rounded-full bg-black/30 text-white backdrop-blur-sm disabled:opacity-60"
+              onClick={() => coverInputRef.current?.click()}
+              disabled={uploadingCover}
+            >
+              {uploadingCover ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} /> : <Camera className="h-4 w-4" strokeWidth={2} />}
+            </button>
+            <input ref={coverInputRef} type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
             <div className="absolute top-3 right-3">
               <Sheet>
                 <SheetTrigger asChild>
@@ -417,44 +465,38 @@ const insertBioMention = (username: string) => {
                     <Menu className="h-5 w-5" strokeWidth={2} />
                   </button>
                 </SheetTrigger>
-                <SheetContent side="right" className="w-[250px]">
-                  <div className="flex flex-col gap-4 pt-6">
-                    <h3 className="text-lg font-semibold mb-4">Menu</h3>
-                    
-                    <Button
-                      variant="ghost"
-                      onClick={handleLogout}
-                      className="justify-start gap-3 text-red-600 hover:text-red-700 hover:bg-red-50"
-                    >
-                      <LogOut className="h-5 w-5" />
-                      Sair
+                <SheetContent side="right" className="w-[250px] flex flex-col">
+                  <div className="flex flex-1 flex-col gap-1 pt-6">
+                    <h3 className="text-lg font-semibold mb-3 px-2">Menu</h3>
+                    <Button variant="ghost" className="justify-start gap-3" onClick={() => router.push("/messages")}>
+                      <GraduationCap className="h-5 w-5" />
+                      Edição Escolar
                     </Button>
-                    
-                    <Button
-                      variant="ghost"
-                      className="justify-start gap-3 text-gray-600 hover:text-gray-700"
-                      onClick={() => alert("Funcionalidade em breve!")}
-                    >
-                      <Palette className="h-5 w-5" />
-                      Mudar Tema
-                    </Button>
-                    
-                    <Button
-                      variant="ghost"
-                      className="justify-start gap-3 text-blue-600 hover:text-blue-700"
-                      onClick={() => router.push("/pagamento-selo")}
-                    >
+                    <Button variant="ghost" className="justify-start gap-3" onClick={() => router.push("/settings")}>
                       <Award className="h-5 w-5" />
                       Verificado
                     </Button>
-                    
-                    <Button
-                      variant="ghost"
-                      className="justify-start gap-3 text-gray-600 hover:text-gray-700"
-                      onClick={() => router.push("/settings")}
-                    >
+                    <Button variant="ghost" className="justify-start gap-3" onClick={() => alert("Funcionalidade em breve!")}>
+                      <Palette className="h-5 w-5" />
+                      Mudar Tema
+                    </Button>
+                    <Button variant="ghost" className="justify-start gap-3" onClick={() => router.push("/settings")}>
                       <Settings className="h-5 w-5" />
                       Configurações
+                    </Button>
+                    <Button variant="ghost" className="justify-start gap-3" onClick={() => router.push("/sobre")}>
+                      <Info className="h-5 w-5" />
+                      Sobre a SocializeNow
+                    </Button>
+                  </div>
+                  <div className="border-t border-border pt-3 pb-2">
+                    <Button
+                      variant="ghost"
+                      onClick={handleLogout}
+                      className="w-full justify-start gap-3 text-red-600 hover:text-red-700 hover:bg-red-50"
+                    >
+                      <LogOut className="h-5 w-5" />
+                      Sair
                     </Button>
                   </div>
                 </SheetContent>
