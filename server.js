@@ -4,9 +4,19 @@ const { Server } = require("socket.io")
 const next = require("next")
 const { MongoClient, ObjectId } = require("mongodb")
 
+// SOCKET_ONLY=1: sobe só o Socket.IO (+ endpoints ponte), sem carregar o Next.
+// É o modo certo para a VPS/PM2, onde o site e as rotas API vivem na Vercel.
+// Sem isto, este processo monta o app Next inteiro — e sem NODE_ENV=production
+// monta-o em modo dev (compilação on-demand), que é o que dispara a memória.
+const SOCKET_ONLY = process.env.SOCKET_ONLY === "1"
 const dev = process.env.NODE_ENV !== "production"
-const app = next({ dev })
-const handle = app.getRequestHandler()
+const app = SOCKET_ONLY ? null : next({ dev })
+const handle = app ? app.getRequestHandler() : null
+if (SOCKET_ONLY) {
+  console.log("[server] Modo SOCKET_ONLY: Next não será carregado")
+} else if (dev) {
+  console.warn("[server] Next em modo DEV (NODE_ENV != production): consumo de memória alto. Use NODE_ENV=production ou SOCKET_ONLY=1")
+}
 
 // MongoDB connection
 let db
@@ -23,7 +33,8 @@ const connectToMongo = async () => {
 
 connectToMongo()
 
-app.prepare().then(() => {
+const prepare = app ? app.prepare() : Promise.resolve()
+prepare.then(() => {
   // ==================== TRADUÇÃO ====================
   const server = createServer(async (req, res) => {
     if (req.method === "POST" && req.url === "/api/translate") {
@@ -90,7 +101,12 @@ app.prepare().then(() => {
     }
     // ==============================================================
 
-    handle(req, res)
+    if (handle) {
+      handle(req, res)
+    } else {
+      res.writeHead(404, { "Content-Type": "application/json" })
+      res.end(JSON.stringify({ error: "Socket server: apenas Socket.IO e endpoints ponte" }))
+    }
   })
 
 
