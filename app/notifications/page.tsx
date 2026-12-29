@@ -4,13 +4,16 @@ import { useRouter } from "next/navigation"
 import { Navbar } from "@/components/navbar"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Loader2, Bell, Heart, MessageCircle, UserPlus, CheckCheck, Share2, AtSign } from "lucide-react"
+import { Loader2, Bell, Heart, MessageCircle, UserPlus, CheckCheck, Share2, AtSign, Shield } from "lucide-react"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
 import { io } from "socket.io-client"
 
 interface Notification {
   _id: string
-  type: "like" | "comment" | "follow" | "mention" | "share"
+  type: "like" | "comment" | "follow" | "mention" | "share" | "moderation" | "system"
   message: string
+  fullText?: string
   from: {
     _id: string
     name: string
@@ -27,6 +30,7 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [selectedModeration, setSelectedModeration] = useState<Notification | null>(null)
   const router = useRouter()
 
   useEffect(() => {
@@ -122,6 +126,10 @@ export default function NotificationsPage() {
       await markAsRead(notification._id)
     }
 
+    if (notification.type === "moderation") {
+      setSelectedModeration(notification)
+      return
+    }
     // Navegar baseado no tipo de notificação
     switch (notification.type) {
       case "follow":
@@ -166,6 +174,8 @@ export default function NotificationsPage() {
         return { className: "bg-emerald-500", Icon: Share2, filled: false }
       case "mention":
         return { className: "bg-amber-500", Icon: AtSign, filled: false }
+      case "moderation":
+        return { className: "bg-blue-600", Icon: Shield, filled: false }
       default:
         return { className: "bg-amber-500", Icon: Bell, filled: false }
     }
@@ -281,6 +291,9 @@ export default function NotificationsPage() {
                   }`}
                 >
                   <span className="relative shrink-0">
+                    {notification.type === "moderation" ? (
+                      <img src="/soocializenow.png" alt="SocializeNow" className="h-11 w-11 rounded-full border border-gray-200 object-cover" />
+                    ) : (
                     <Avatar className="h-11 w-11 rounded-full border border-gray-200">
                       {notification.from.avatar ? (
                         <AvatarImage
@@ -293,16 +306,24 @@ export default function NotificationsPage() {
                         {getInitials(notification.from.name)}
                       </AvatarFallback>
                     </Avatar>
+                    )}
                     <span className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-2 border-white flex items-center justify-center text-white ${badge.className}`}>
                       <badge.Icon className="w-3 h-3" strokeWidth={2} fill={badge.filled ? "currentColor" : "none"} />
                     </span>
                   </span>
 
-                  <span className="min-w-0 flex-1 text-sm text-gray-800 dark:text-zinc-200 leading-snug">
-                    <span className="font-semibold text-gray-900 dark:text-zinc-50">{notification.from.name}</span>{" "}
-                    {getActionText(notification)}
-                    <span className="text-xs text-gray-400 ml-1">· {formatDate(notification.createdAt)}</span>
-                  </span>
+                  {notification.type === "moderation" ? (
+                    <span className="min-w-0 flex-1 text-sm text-gray-800 dark:text-zinc-200 leading-snug">
+                      <span className="line-clamp-2">{notification.message}</span>
+                      <span className="text-xs text-gray-400">· {formatDate(notification.createdAt)}</span>
+                    </span>
+                  ) : (
+                    <span className="min-w-0 flex-1 text-sm text-gray-800 dark:text-zinc-200 leading-snug">
+                      <span className="font-semibold text-gray-900 dark:text-zinc-50">{notification.from.name}</span>{" "}
+                      {getActionText(notification)}
+                      <span className="text-xs text-gray-400 ml-1">· {formatDate(notification.createdAt)}</span>
+                    </span>
+                  )}
 
                   {!notification.read && <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />}
                 </button>
@@ -311,6 +332,30 @@ export default function NotificationsPage() {
           </div>
         )}
       </div>
+
+      <Dialog open={!!selectedModeration} onOpenChange={(open) => { if (!open) setSelectedModeration(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <img src="/soocializenow.png" alt="" className="h-6 w-6 rounded-full object-cover" />
+              Atualização da Moderação
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm leading-relaxed text-gray-800 dark:text-zinc-200">
+              {selectedModeration?.fullText || selectedModeration?.message}
+            </p>
+            {selectedModeration && (
+              <p className="text-xs text-gray-400">
+                {new Date(selectedModeration.createdAt).toLocaleString("pt-BR")}
+              </p>
+            )}
+            <Button className="w-full" onClick={() => setSelectedModeration(null)}>
+              Entendi
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

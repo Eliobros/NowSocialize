@@ -35,6 +35,8 @@ interface VerifyRequest {
 interface PostReport {
   _id: string
   reason: string
+  subreason?: string
+  details?: string
   status: string
   createdAt: string
   post: { _id: string; content: string; image?: string | null; createdAt: string } | null
@@ -561,7 +563,11 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
                     <CardContent className="space-y-4">
                       <div>
                         <label className="text-sm font-medium">Motivo da denúncia:</label>
-                        <p className="mt-1">{report.reason}</p>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          <Badge>{report.reason}</Badge>
+                          {report.subreason && <Badge variant="outline">{report.subreason}</Badge>}
+                        </div>
+                        {report.details && <p className="mt-2 text-sm text-gray-600">{report.details}</p>}
                       </div>
                       {report.post ? (
                         <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
@@ -577,14 +583,14 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
                         <p className="text-sm text-gray-500">O post já não existe.</p>
                       )}
                       {report.status === "pending" && report.post && (
-                        <div className="flex gap-2">
-                          <Button variant="destructive" className="flex-1" onClick={() => handleReport(report._id, "remove_post")}>
+                        <div className="flex gap-2 w-full">
+                          <Button variant="destructive" className="flex-1 text-sm py-2.5" onClick={() => handleReport(report._id, "remove_post")}>
                             <Trash2 className="h-4 w-4 mr-2" />
                             Remover post
                           </Button>
-                          <Button variant="outline" className="flex-1" onClick={() => handleReport(report._id, "reject")}>
+                          <Button variant="outline" className="flex-1 text-sm py-2.5" onClick={() => handleReport(report._id, "reject")}>
                             <CheckCircle className="h-4 w-4 mr-2" />
-                            Rejeitar denúncia
+                            Rejeitar
                           </Button>
                         </div>
                       )}

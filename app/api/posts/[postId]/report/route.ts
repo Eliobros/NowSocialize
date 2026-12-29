@@ -30,9 +30,12 @@ export async function POST(
       return NextResponse.json({ error: "ID do post inválido" }, { status: 400 })
     }
 
-    const { reason } = await request.json()
+    const { reason, subreason, details } = await request.json()
     if (!reason || typeof reason !== "string" || !reason.trim()) {
       return NextResponse.json({ error: "O motivo da denúncia é obrigatório" }, { status: 400 })
+    }
+    if (reason.trim() !== "Outro motivo" && (!subreason || typeof subreason !== "string" || !subreason.trim())) {
+      return NextResponse.json({ error: "Selecione um submotivo" }, { status: 400 })
     }
 
     const client = await clientPromise
@@ -65,6 +68,8 @@ export async function POST(
       reportedUser: post.authorId,
       postId: postObjectId,
       reason: reason.trim(),
+      subreason: typeof subreason === "string" ? subreason.trim() : "",
+      details: typeof details === "string" ? details.trim() : "",
       status: "pending",
       createdAt: new Date(),
     })

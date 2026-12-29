@@ -61,6 +61,7 @@ export async function GET(request: NextRequest) {
           $project: {
             type: 1,
             message: 1,
+            fullText: 1,
             read: 1,
             createdAt: 1,
             postId: 1,

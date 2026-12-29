@@ -34,12 +34,25 @@ export async function PUT(
       return NextResponse.json({ error: "Esta denúncia já foi processada" }, { status: 409 })
     }
 
+    const moderationReason = [report.reason, report.subreason].filter(Boolean).join(" — ")
+
     if (action === "reject") {
       await db.collection("reports").updateOne(
         { _id: reportObjectId },
         { $set: { status: "rejected", processedAt: new Date() } }
       )
-      return NextResponse.json({ message: "Denúncia rejeitada. O post segue os padrões da comunidade." })
+      if (report.reporter) {
+        await db.collection("notifications").insertOne({
+          userId: new ObjectId(report.reporter),
+          type: "moderation",
+          message: "Moderação SocializeNow: A sua denúncia foi analisada. Toque para ver a resposta.",
+          fullText:
+            "Atualização da Moderação: Analisámos cuidadosamente a publicação denunciada e verificámos que ela não viola as diretrizes atuais da SocializeNow. Continuamos atentos para manter a comunidade segura.",
+          read: false,
+          createdAt: new Date(),
+        })
+      }
+      return NextResponse.json({ message: "Denúncia rejeitada e denunciante notificado." })
     }
 
     // Remover o post e os dados ligados a ele
@@ -57,32 +70,32 @@ export async function PUT(
       { $set: { status: "post_removed", processedAt: new Date() } }
     )
 
-    // Avisar o autor na caixa do contato SocializeNow (systemMessages)
+    // Notificações de moderação: denunciante e autor do post removido
+    const notifications = db.collection("notifications")
+    if (report.reporter) {
+      await notifications.insertOne({
+        userId: new ObjectId(report.reporter),
+        type: "moderation",
+        message: "Moderação SocializeNow: A sua denúncia foi analisada e tomámos as medidas necessárias.",
+        fullText:
+          "Atualização da Moderação: Agradecemos a sua colaboração. Analisámos a publicação denunciada e removemos o conteúdo por violar as diretrizes da comunidade SocializeNow.",
+        read: false,
+        createdAt: new Date(),
+      })
+    }
     const authorId = report.reportedUser || post?.authorId
     if (authorId) {
-      const excerpt = String(post?.content || "").slice(0, 140)
-      await db.collection("systemMessages").insertOne({
+      await notifications.insertOne({
         userId: new ObjectId(authorId),
-        content:
-          `Um dos seus posts foi removido pela equipa da SocializeNow.\n\n` +
-          (excerpt ? `Post: "${excerpt}"\n\n` : "") +
-          `Motivo da denúncia analisada: ${report.reason}\n\n` +
-          `Após análise, concluímos que o conteúdo não segue os padrões da nossa comunidade. ` +
-          `Pedimos que reveja o seu comportamento e evite publicar conteúdo semelhante, para mantermos a SocializeNow segura e respeitosa para todos. ` +
-          `Se achar que houve um engano, responda a esta conversa.`,
-        createdAt: new Date(),
-        read: false,
-      })
-      await db.collection("notifications").insertOne({
-        userId: new ObjectId(authorId),
-        type: "system",
-        message: "Um dos seus posts foi removido por não seguir os padrões da comunidade.",
+        type: "moderation",
+        message: "Aviso da Moderação: Uma publicação sua foi removida por violar as diretrizes.",
+        fullText: `Aviso da Moderação: A sua publicação foi removida por não cumprir as diretrizes da comunidade (Motivo: ${moderationReason}). Pedimos que mantenha um ambiente seguro e respeitoso para todos.`,
         read: false,
         createdAt: new Date(),
       })
     }
 
-    return NextResponse.json({ message: "Post removido e autor notificado." })
+    return NextResponse.json({ message: "Post removido. Denunciante e autor notificados." })
   } catch (error) {
     console.error("Process report error:", error)
     return NextResponse.json({ error: "Erro interno do servidor" }, { status: 500 })

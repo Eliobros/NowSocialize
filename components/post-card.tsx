@@ -6,9 +6,10 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
-import { AtSign, Flag, Globe, Heart, Link2, MessageCircle, Quote, Repeat2, Share, Share2, Send, X, MoreHorizontal, Trash2 } from "lucide-react"
+import { AtSign, Copy, EyeOff, Flag, Globe, Heart, Link2, MessageCircle, Quote, Repeat2, Share, Share2, Send, UserMinus, X, MoreHorizontal, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { VerifiedBadge } from "@/components/verified-badge"
+import { toast } from "@/components/ui/use-toast"
 import { useState, useEffect, type ReactNode } from "react"
 
 interface Post {
@@ -60,7 +61,17 @@ interface PostCardProps {
   post: Post
   currentUserId?: string
   onPostDeleted?: (postId: string) => void
+  onPostHidden?: (postId: string) => void
 }
+
+const REPORT_REASONS: Array<{ label: string; subreasons: string[] }> = [
+  { label: "Bullying ou Assédio", subreasons: ["Intimidação escolar", "Insultos pessoais", "Perseguição"] },
+  { label: "Discurso de Ódio ou Violência", subreasons: ["Incentivo à violência", "Preconceito ou discriminação", "Ameaças"] },
+  { label: "Conteúdo Impróprio ou Sensível", subreasons: ["Nudez ou conteúdo sexual", "Imagens chocantes", "Substâncias ilícitas"] },
+  { label: "Spam ou Fraude", subreasons: ["Publicidade enganosa", "Links suspeitos", "Repetição excessiva"] },
+  { label: "Desinformação ou Plágio", subreasons: ["Informação falsa", "Pirataria / Direitos autorais"] },
+  { label: "Outro motivo", subreasons: [] },
+]
 
 function BottomSheet({
   open,
@@ -100,7 +111,7 @@ function BottomSheet({
   )
 }
 
-export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) {
+export function PostCard({ post, currentUserId, onPostDeleted, onPostHidden }: PostCardProps) {
   const [liked, setLiked] = useState(post.likedByUser)
   const [likeCount, setLikeCount] = useState(post.likes || 0)
   const [commentCount, setCommentCount] = useState(post.commentsCount || 0)
@@ -122,11 +133,75 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
   const [shareText, setShareText] = useState("")
   const [showReportDialog, setShowReportDialog] = useState(false)
   const [reportReason, setReportReason] = useState("")
+  const [reportSubreason, setReportSubreason] = useState("")
+  const [reportDetails, setReportDetails] = useState("")
+  const [authorFollowing, setAuthorFollowing] = useState<boolean | null>(null)
+  const [hidden, setHidden] = useState(() => {
+    if (typeof window === "undefined") return false
+    try {
+      const stored = JSON.parse(localStorage.getItem("hiddenPosts") || "[]")
+      return Array.isArray(stored) && stored.includes(post._id)
+    } catch {
+      return false
+    }
+  })
   const [isReporting, setIsReporting] = useState(false)
   const [reportSent, setReportSent] = useState(false)
 
+  const handleCopyText = async () => {
+    try {
+      await navigator.clipboard.writeText(post.content || "")
+      toast({ title: "Texto copiado" })
+    } catch {
+      toast({ title: "Não foi possível copiar", variant: "destructive" })
+    }
+  }
+
+  const handleHidePost = () => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("hiddenPosts") || "[]")
+      const next = Array.isArray(stored) ? [...new Set([...stored, post._id])] : [post._id]
+      localStorage.setItem("hiddenPosts", JSON.stringify(next))
+    } catch {}
+    setHidden(true)
+    onPostHidden?.(post._id)
+  }
+
+  const loadAuthorFollowing = async () => {
+    if (authorFollowing !== null || !currentUserId || currentUserId === post.author._id) return
+    try {
+      const token = localStorage.getItem("token")
+      const response = await fetch(`/api/profile/${post.author._id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (response.ok) {
+        const data = await response.json()
+        setAuthorFollowing(Boolean(data.profile?.isFollowing))
+      }
+    } catch {}
+  }
+
+  const handleUnfollowAuthor = async () => {
+    try {
+      const token = localStorage.getItem("token")
+      const response = await fetch("/api/follow", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ userId: post.author._id }),
+      })
+      if (response.ok) {
+        setAuthorFollowing(false)
+        toast({ title: `Deixou de seguir ${post.author.name}` })
+      }
+    } catch {}
+  }
+
   const handleReportPost = async () => {
-    if (!reportReason.trim() || isReporting) return
+    const selected = REPORT_REASONS.find((r) => r.label === reportReason)
+    if (!reportReason || (selected && selected.subreasons.length > 0 && !reportSubreason) || isReporting) return
     setIsReporting(true)
     try {
       const token = localStorage.getItem("token")
@@ -136,12 +211,14 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ reason: reportReason }),
+        body: JSON.stringify({ reason: reportReason, subreason: reportSubreason, details: reportDetails }),
       })
       const data = await response.json().catch(() => ({}))
       if (response.ok) {
         setReportSent(true)
         setReportReason("")
+        setReportSubreason("")
+        setReportDetails("")
       } else {
         alert(data.error || "Erro ao enviar denúncia")
       }
@@ -379,6 +456,8 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
     })
   }
 
+  if (hidden) return null
+
   return (
     <Card className="w-full overflow-hidden p-4">
       <CardHeader className="p-0 pb-3">
@@ -402,27 +481,46 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
             </Link>
             <p className="text-xs text-gray-400">{formatDate(post.createdAt)}</p>
           </div>
-          {/* Menu de opções: autor exclui, restantes denunciam */}
-          <DropdownMenu>
+          {/* Menu de opções do post */}
+          <DropdownMenu onOpenChange={(open) => { if (open) loadAuthorFollowing() }}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label="Opções do post">
                 <MoreHorizontal className="h-4 w-4" strokeWidth={2} />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" className="min-w-48">
+              <DropdownMenuItem onClick={handleCopyText}>
+                <Copy className="h-4 w-4 mr-2" strokeWidth={2} />
+                Copiar texto
+              </DropdownMenuItem>
               {currentUserId === post.author._id ? (
                 <DropdownMenuItem
                   onClick={() => setShowDeleteConfirm(true)}
-                  className="text-red-600 focus:text-red-600"
+                  className="text-red-600 focus:text-red-600 border-t border-gray-100 mt-1 pt-2"
                 >
                   <Trash2 className="h-4 w-4 mr-2" strokeWidth={2} />
-                  Excluir post
+                  Eliminar post
                 </DropdownMenuItem>
               ) : (
-                <DropdownMenuItem onClick={() => { setReportSent(false); setShowReportDialog(true) }}>
-                  <Flag className="h-4 w-4 mr-2" strokeWidth={2} />
-                  Denunciar post
-                </DropdownMenuItem>
+                <>
+                  <DropdownMenuItem onClick={handleHidePost}>
+                    <EyeOff className="h-4 w-4 mr-2" strokeWidth={2} />
+                    Ocultar publicação
+                  </DropdownMenuItem>
+                  {authorFollowing && (
+                    <DropdownMenuItem onClick={handleUnfollowAuthor}>
+                      <UserMinus className="h-4 w-4 mr-2" strokeWidth={2} />
+                      Deixar de seguir
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem
+                    onClick={() => { setReportSent(false); setShowReportDialog(true) }}
+                    className="text-red-600 focus:text-red-600 border-t border-gray-100 mt-1 pt-2"
+                  >
+                    <Flag className="h-4 w-4 mr-2" strokeWidth={2} />
+                    Denunciar post
+                  </DropdownMenuItem>
+                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -746,7 +844,7 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
 
       {/* Dialog de denúncia */}
       <Dialog open={showReportDialog} onOpenChange={setShowReportDialog}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md max-h-[85dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Denunciar post</DialogTitle>
           </DialogHeader>
@@ -759,18 +857,71 @@ export function PostCard({ post, currentUserId, onPostDeleted }: PostCardProps) 
             </div>
           ) : (
             <div className="space-y-4">
-              <Textarea
-                placeholder="Qual o motivo da denúncia? Ex.: discurso de ódio, spam, conteúdo impróprio..."
-                value={reportReason}
-                onChange={(e) => setReportReason(e.target.value)}
-                rows={4}
-                autoFocus
-              />
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Motivo principal</p>
+                {REPORT_REASONS.map((reason) => (
+                  <button
+                    key={reason.label}
+                    type="button"
+                    onClick={() => { setReportReason(reason.label); setReportSubreason("") }}
+                    className={`block w-full rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
+                      reportReason === reason.label
+                        ? "border-blue-600 bg-blue-50 font-semibold text-blue-700 dark:bg-blue-950/30"
+                        : "border-gray-200 hover:bg-gray-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    {reason.label}
+                  </button>
+                ))}
+              </div>
+
+              {reportReason && (REPORT_REASONS.find((r) => r.label === reportReason))?.subreasons.length ? (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Submotivo</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(REPORT_REASONS.find((r) => r.label === reportReason))?.subreasons.map((sub) => (
+                      <button
+                        key={sub}
+                        type="button"
+                        onClick={() => setReportSubreason(sub)}
+                        className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          reportSubreason === sub
+                            ? "border-blue-600 bg-blue-600 text-white"
+                            : "border-gray-200 hover:bg-gray-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        }`}
+                      >
+                        {sub}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {reportReason && (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Detalhes adicionais (opcional)</p>
+                  <Textarea
+                    placeholder="Conta-nos mais, se quiseres..."
+                    value={reportDetails}
+                    onChange={(e) => setReportDetails(e.target.value)}
+                    rows={3}
+                  />
+                </div>
+              )}
+
               <div className="flex gap-3 justify-end">
                 <Button variant="outline" onClick={() => setShowReportDialog(false)} disabled={isReporting}>
                   Cancelar
                 </Button>
-                <Button variant="destructive" onClick={handleReportPost} disabled={!reportReason.trim() || isReporting}>
+                <Button
+                  variant="destructive"
+                  onClick={handleReportPost}
+                  disabled={
+                    !reportReason ||
+                    ((REPORT_REASONS.find((r) => r.label === reportReason)?.subreasons.length || 0) > 0 && !reportSubreason) ||
+                    isReporting
+                  }
+                >
                   <Flag className="h-4 w-4 mr-2" strokeWidth={2} />
                   {isReporting ? "Enviando..." : "Enviar denúncia"}
                 </Button>

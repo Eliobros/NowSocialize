@@ -47,6 +47,8 @@ export async function GET(request: NextRequest) {
         {
           $project: {
             reason: 1,
+            subreason: 1,
+            details: 1,
             status: 1,
             createdAt: 1,
             "post._id": 1,
@@ -69,6 +71,8 @@ export async function GET(request: NextRequest) {
       reports: reports.map((r: any) => ({
         _id: String(r._id),
         reason: r.reason,
+        subreason: r.subreason || "",
+        details: r.details || "",
         status: r.status || "pending",
         createdAt: r.createdAt,
         post: r.post?._id
