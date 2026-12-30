@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server"
 import clientPromise from "@/lib/mongodb"
 import { ObjectId } from "mongodb"
 import jwt from "jsonwebtoken"
+import { isAdminAuthorized } from "@/lib/adminAuth"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -11,9 +12,12 @@ export async function GET(
   { params }: { params: Promise<{ postId: string }> }
 ) {
   try {
-    // ← ADICIONA ESTA LINHA!
     const { postId } = await params
-    
+
+    if (!ObjectId.isValid(postId)) {
+      return NextResponse.json({ error: "ID do post inválido" }, { status: 400 })
+    }
+
     const authHeader = request.headers.get("authorization")
     if (!authHeader) {
       return NextResponse.json({ error: "Não autorizado" }, { status: 401 })
@@ -90,9 +94,12 @@ export async function DELETE(
   { params }: { params: Promise<{ postId: string }> }
 ) {
   try {
-    // ← ADICIONA ESTA LINHA AQUI TAMBÉM!
     const { postId } = await params
-    
+
+    if (!ObjectId.isValid(postId)) {
+      return NextResponse.json({ error: "ID do post inválido" }, { status: 400 })
+    }
+
     const authHeader = request.headers.get("authorization")
     if (!authHeader) {
       return NextResponse.json({ error: "Não autorizado" }, { status: 401 })
@@ -106,14 +113,20 @@ export async function DELETE(
     const db = client.db("socializenow")
     const posts = db.collection("posts")
 
-    // Verificar se o post existe e se pertence ao usuário - USA postId
     const post = await posts.findOne({ _id: new ObjectId(postId) })
 
     if (!post) {
       return NextResponse.json({ error: "Post não encontrado" }, { status: 404 })
     }
 
-    if (post.userId.toString() !== userId) {
+    // Posts guardam o autor em `authorId` (legado pode usar `userId`);
+    // optional chaining evita .toString() sobre undefined.
+    const isOwner =
+      post.authorId?.toString() === String(userId) ||
+      post.userId?.toString() === String(userId)
+    const isAdmin = isAdminAuthorized(request)
+
+    if (!isOwner && !isAdmin) {
       return NextResponse.json({ error: "Sem permissão para deletar este post" }, { status: 403 })
     }
 

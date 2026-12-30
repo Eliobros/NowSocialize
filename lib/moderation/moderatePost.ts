@@ -52,13 +52,62 @@ function fallbackResult(detail: string): ModerationResult {
   }
 }
 
+function contentFilterResult(): ModerationResult {
+  // A própria API bloqueou o conteúdo (finish_reason content_filter ou
+  // refusal): isso é um veredito de segurança, NÃO uma falha técnica —
+  // nunca pode cair no fallback "approved".
+  return {
+    status: "rejected",
+    riskScore: 95,
+    category: "content_filter",
+    reason: "Conteúdo bloqueado pelas diretrizes de segurança.",
+    fromFallback: false,
+  }
+}
+
+// Extrai o texto da resposta da Meta aceitando os formatos que o endpoint
+// devolve na prática: content string, content em partes (multimodal),
+// output_text (Responses) e output[].content[].text.
+function extractMessageText(data: any): { text: string; blocked: boolean } {
+  const choice = data?.choices?.[0]
+  const message = choice?.message
+
+  if (choice?.finish_reason === "content_filter") return { text: "", blocked: true }
+  if (typeof message?.refusal === "string" && message.refusal.trim()) {
+    return { text: "", blocked: true }
+  }
+
+  const content = message?.content
+  if (typeof content === "string" && content.trim()) return { text: content, blocked: false }
+  if (Array.isArray(content)) {
+    const joined = content
+      .map((part: any) => (typeof part === "string" ? part : part?.text || ""))
+      .join("")
+      .trim()
+    if (joined) return { text: joined, blocked: false }
+  }
+
+  if (typeof data?.output_text === "string" && data.output_text.trim()) {
+    return { text: data.output_text, blocked: false }
+  }
+  if (Array.isArray(data?.output)) {
+    const joined = data.output
+      .flatMap((item: any) => (Array.isArray(item?.content) ? item.content : []))
+      .map((part: any) => part?.text || "")
+      .join("")
+      .trim()
+    if (joined) return { text: joined, blocked: false }
+  }
+
+  return { text: "", blocked: false }
+}
+
 function parseModerationJson(raw: string): ModerationResult {
-  const cleaned = raw
-    .trim()
-    .replace(/^```(?:json)?/i, "")
-    .replace(/```$/i, "")
-    .trim()
-  const parsed = JSON.parse(cleaned)
+  // O endpoint da Meta não suporta response_format nativamente: extrai o
+  // primeiro objeto JSON do texto, mesmo vindo cercado de prosa/markdown.
+  const match = raw.match(/\{[\s\S]*\}/)
+  if (!match) throw new Error("JSON não encontrado na resposta")
+  const parsed = JSON.parse(match[0])
 
   const status = String(parsed?.status || "").trim().toLowerCase()
   if (!VALID_STATUSES.includes(status as ModerationStatus)) {
@@ -123,9 +172,12 @@ export async function moderatePostContent(input: {
           { role: "system", content: MODERATION_SYSTEM_PROMPT },
           { role: "user", content: userContent },
         ],
-        response_format: { type: "json_object" },
+        // Sem response_format: o endpoint da Meta não o suporta de forma
+        // fiável (a Tina também nunca o envia). O JSON é extraído por
+        // regex da resposta. max_tokens folgado para tokens de raciocínio
+        // internos do muse-spark-1.3 antes do JSON final.
         temperature: 0,
-        max_tokens: 300,
+        max_tokens: 1024,
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
@@ -136,8 +188,19 @@ export async function moderatePostContent(input: {
     }
 
     const data = await res.json()
-    const content = data?.choices?.[0]?.message?.content
-    if (!content || typeof content !== "string") {
+    const { text: content, blocked } = extractMessageText(data)
+
+    // Bloqueio nativo da API de segurança ≠ falha: rejeita direto.
+    if (blocked) {
+      console.warn("[moderation] conteúdo bloqueado pela API (content_filter/refusal)")
+      return contentFilterResult()
+    }
+
+    if (!content) {
+      // Ver nos logs da Vercel o formato exato que a Meta devolveu
+      console.warn(
+        `[moderation] resposta vazia da API — payload bruto: ${JSON.stringify(data).slice(0, 500)}`
+      )
       return fallbackResult("resposta vazia da API")
     }
     return parseModerationJson(content)

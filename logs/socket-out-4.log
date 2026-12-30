@@ -58,3 +58,8 @@ User 684feb17b2be04c190f22825 joined conversation 6aeac3ab9d5b4ad27d865234
 Messages marked as read by 684feb17b2be04c190f22825 in 6aeac3ab9d5b4ad27d865234
 User disconnected: FMyhAyfa6XbkqXZ1AAAX
 User disconnected: lsMCvO0TZ-glft6JAAAZ
+[dotenv@17.2.3] injecting env (31) from .env -- tip: 👥 sync secrets across teammates & machines: https://dotenvx.com/ops
+[server] Modo SOCKET_ONLY: Next não será carregado
+> Ready on http://172.31.26.172:3002
+> Socket.IO server running
+Connected to MongoDB

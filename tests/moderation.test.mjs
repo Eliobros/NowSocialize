@@ -16,7 +16,7 @@ function mockFetchJson(payload, ok = true) {
   })
 }
 
-test("resposta approved válida é respeitada e o pedido força JSON", async () => {
+test("resposta approved válida é respeitada e o pedido segue o formato da Tina", async () => {
   let sentBody
   globalThis.fetch = async (_url, init) => {
     sentBody = JSON.parse(init.body)
@@ -43,7 +43,9 @@ test("resposta approved válida é respeitada e o pedido força JSON", async () 
   const result = await moderatePostContent({ text: "Bom dia, turma!" })
   assert.equal(result.status, "approved")
   assert.equal(result.riskScore, 5)
-  assert.deepEqual(sentBody.response_format, { type: "json_object" })
+  // Alinhado com a Tina: sem response_format e com folga de tokens
+  assert.equal(sentBody.response_format, undefined)
+  assert.ok(sentBody.max_tokens >= 1024)
   assert.equal(sentBody.model, "muse-spark-1.3")
 })
 
@@ -102,6 +104,78 @@ test("riskScore fora do intervalo é limitado a 0-100", async () => {
   const result = await moderatePostContent({ text: "Olá" })
   assert.equal(result.status, "flagged")
   assert.equal(result.riskScore, 0)
+})
+
+test("finish_reason content_filter rejeita com risco 95 (sem fallback)", async () => {
+  mockFetchJson({ choices: [{ message: { content: null }, finish_reason: "content_filter" }] })
+  const result = await moderatePostContent({ text: "conteúdo proibido" })
+  assert.equal(result.status, "rejected")
+  assert.equal(result.riskScore, 95)
+  assert.equal(result.reason, "Conteúdo bloqueado pelas diretrizes de segurança.")
+  assert.equal(result.fromFallback, false)
+})
+
+test("refusal da API com conteúdo vazio também rejeita", async () => {
+  mockFetchJson({ choices: [{ message: { content: "", refusal: "I can't help with that" }, finish_reason: "stop" }] })
+  const result = await moderatePostContent({ text: "conteúdo proibido" })
+  assert.equal(result.status, "rejected")
+  assert.equal(result.riskScore, 95)
+})
+
+test("content em partes (array multimodal) é extraído e parseado", async () => {
+  mockFetchJson({
+    choices: [
+      {
+        message: {
+          content: [
+            { type: "text", text: JSON.stringify({ status: "flagged", riskScore: 55, category: "spam", reason: "Possível spam" }) },
+          ],
+        },
+        finish_reason: "stop",
+      },
+    ],
+  })
+  const result = await moderatePostContent({ text: "ganhe dinheiro já" })
+  assert.equal(result.status, "flagged")
+  assert.equal(result.riskScore, 55)
+})
+
+test("JSON cercado de prosa/markdown é extraído via regex", async () => {
+  mockFetchJson({
+    choices: [
+      {
+        message: {
+          content: "Aqui está a análise:\n```json\n{\"status\":\"approved\",\"riskScore\":2,\"category\":\"none\",\"reason\":\"Seguro\"}\n```",
+        },
+      },
+    ],
+  })
+  const result = await moderatePostContent({ text: "Olá pessoal" })
+  assert.equal(result.status, "approved")
+  assert.equal(result.riskScore, 2)
+})
+
+test("formato Responses (output_text) também é aceite", async () => {
+  mockFetchJson({
+    output_text: JSON.stringify({ status: "approved", riskScore: 1, category: "none", reason: "Seguro" }),
+  })
+  const result = await moderatePostContent({ text: "Olá" })
+  assert.equal(result.status, "approved")
+})
+
+test("resposta vazia loga o payload bruto (500 chars) e cai no fallback", async () => {
+  const warnings = []
+  const originalWarn = console.warn
+  console.warn = (...args) => warnings.push(args.join(" "))
+  try {
+    mockFetchJson({ choices: [{ message: { content: null }, finish_reason: "length" }], usage: { total_tokens: 1024 } })
+    const result = await moderatePostContent({ text: "Olá" })
+    assert.equal(result.status, "approved")
+    assert.equal(result.fromFallback, true)
+  } finally {
+    console.warn = originalWarn
+  }
+  assert.ok(warnings.some((w) => w.includes("payload bruto") && w.includes("total_tokens")))
 })
 
 test("sem texto nem imagem aprova sem chamar a API", async () => {
