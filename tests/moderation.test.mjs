@@ -43,10 +43,39 @@ test("resposta approved válida é respeitada e o pedido segue o formato da Tina
   const result = await moderatePostContent({ text: "Bom dia, turma!" })
   assert.equal(result.status, "approved")
   assert.equal(result.riskScore, 5)
-  // Alinhado com a Tina: sem response_format e com folga de tokens
+  // Alinhado com a Tina: sem response_format; reasoning mínimo oficial
+  // ("minimal") + 2048 tokens para não esgotar nos reasoning_tokens
   assert.equal(sentBody.response_format, undefined)
-  assert.ok(sentBody.max_tokens >= 1024)
+  assert.equal(sentBody.max_tokens, 2048)
+  assert.equal(sentBody.reasoning_effort, "minimal")
   assert.equal(sentBody.model, "muse-spark-1.3")
+})
+
+test("se o endpoint rejeitar reasoning_effort (400), repete sem o parâmetro", async () => {
+  const bodies = []
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body)
+    bodies.push(body)
+    if (bodies.length === 1) {
+      return { ok: false, status: 400, json: async () => ({}), text: async () => "unknown parameter: reasoning_effort" }
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [
+          { message: { content: JSON.stringify({ status: "approved", riskScore: 3, category: "none", reason: "Seguro" }) } },
+        ],
+      }),
+      text: async () => "",
+    }
+  }
+  const result = await moderatePostContent({ text: "Bom dia!" })
+  assert.equal(result.status, "approved")
+  assert.equal(bodies.length, 2)
+  assert.equal(bodies[0].reasoning_effort, "minimal")
+  assert.equal(bodies[1].reasoning_effort, undefined)
+  assert.equal(bodies[1].max_tokens, 2048)
 })
 
 test("resposta rejected válida bloqueia com motivo e categoria", async () => {

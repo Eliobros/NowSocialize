@@ -17,6 +17,8 @@ export interface ModerationResult {
 
 const MODERATION_SYSTEM_PROMPT = `Você é o sistema de moderação de conteúdo da SocializeNow, uma rede social com muitos estudantes e menores de idade. A sua única função é classificar UM post (texto e/ou imagem) segundo as diretrizes da comunidade.
 
+INSTRUÇÃO DE FORMATO (obrigatória): seja ultra-direto. NÃO explique o seu raciocínio, NÃO escreva análises nem texto introdutório. Responda IMEDIATAMENTE apenas com o objeto JSON final, nada mais.
+
 Avalie, considerando o contexto combinado entre o texto e a imagem (quando houver):
 - Nudez ou conteúdo sexual/explícito, sobretudo envolvendo menores (rejeitar sempre).
 - Violência gráfica, gore ou incitação à violência.
@@ -159,28 +161,45 @@ export async function moderatePostContent(input: {
     userContent.push({ type: "image_url", image_url: { url: imageUrl } })
   }
 
-  try {
-    const res = await fetch(`${META_BASE_URL}/v1/chat/completions`, {
+  // Sem response_format: o endpoint da Meta não o suporta de forma fiável
+  // (a Tina também nunca o envia); o JSON é extraído por regex da resposta.
+  // O muse-spark-1.3 gasta reasoning_tokens dentro do orçamento de saída:
+  // com 1024 esgotava a pensar e devolvia content:null (finish_reason
+  // "length"). reasoning_effort "minimal" (nível oficial mais baixo da
+  // Meta) + max_tokens 2048 deixam margem de sobra para o JSON curto.
+  // Se alguma instância do endpoint rejeitar o parâmetro (400), repetimos
+  // a chamada sem ele.
+  const baseBody = {
+    model: META_CHAT_MODEL,
+    messages: [
+      { role: "system", content: MODERATION_SYSTEM_PROMPT },
+      { role: "user", content: userContent },
+    ],
+    temperature: 0,
+    max_tokens: 2048,
+  }
+
+  const callMeta = (body: Record<string, unknown>) =>
+    fetch(`${META_BASE_URL}/v1/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
       },
-      body: JSON.stringify({
-        model: META_CHAT_MODEL,
-        messages: [
-          { role: "system", content: MODERATION_SYSTEM_PROMPT },
-          { role: "user", content: userContent },
-        ],
-        // Sem response_format: o endpoint da Meta não o suporta de forma
-        // fiável (a Tina também nunca o envia). O JSON é extraído por
-        // regex da resposta. max_tokens folgado para tokens de raciocínio
-        // internos do muse-spark-1.3 antes do JSON final.
-        temperature: 0,
-        max_tokens: 1024,
-      }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
+
+  try {
+    let res = await callMeta({ ...baseBody, reasoning_effort: "minimal" })
+
+    if (!res.ok && res.status === 400) {
+      const detail = await res.text().catch(() => "")
+      console.warn(
+        `[moderation] endpoint rejeitou reasoning_effort (400: ${detail.slice(0, 200)}); a repetir sem o parâmetro`
+      )
+      res = await callMeta(baseBody)
+    }
 
     if (!res.ok) {
       const detail = await res.text().catch(() => "")
