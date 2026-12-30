@@ -252,28 +252,22 @@ export default function FeedPage() {
 
     try {
       const token = localStorage.getItem("token")
+
+      let response: Response
       if (selectedImage) {
         const formData = new FormData()
         formData.append("content", newPost)
         formData.append("image", selectedImage)
 
-        const response = await fetch("/api/posts", {
+        response = await fetch("/api/posts", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,
           },
           body: formData,
         })
-
-        if (response.ok) {
-          setNewPost("")
-          removeImage()
-          fetchPosts()
-        } else {
-          setError("Erro ao criar post")
-        }
       } else {
-        const response = await fetch("/api/posts", {
+        response = await fetch("/api/posts", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -281,14 +275,20 @@ export default function FeedPage() {
           },
           body: JSON.stringify({ content: newPost }),
         })
-
-        if (response.ok) {
-          setNewPost("")
-          fetchPosts()
-        } else {
-          setError("Erro ao criar post")
-        }
       }
+
+      if (response.ok) {
+        setNewPost("")
+        removeImage()
+        fetchPosts()
+        return
+      }
+
+      // Mostra a mensagem real da API (ex.: bloqueio da moderação com o
+      // motivo em data.error). O texto e a imagem ficam no formulário
+      // para o utilizador editar e tentar de novo sem perder nada.
+      const data = await response.json().catch(() => null)
+      setError(data?.error || data?.message || "Erro ao criar post")
     } catch (error) {
       setError("Erro de conexão")
     } finally {
@@ -362,11 +362,6 @@ export default function FeedPage() {
         <StoriesSection onCreateStory={() => setShowCreateStory(true)} />
       </div>
       <div className="container mx-auto px-4 py-8 max-w-2xl overflow-x-hidden">
-        {error && (
-          <Alert variant="destructive" className="mb-6">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
         {/* Stories Section - Desktop */}
         <div className="hidden md:block mb-8">
           <Card>
@@ -461,6 +456,11 @@ export default function FeedPage() {
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
+              )}
+              {error && (
+                <Alert variant="destructive">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
               )}
               <div className="flex items-center justify-between">
                 <div className="flex gap-2">
