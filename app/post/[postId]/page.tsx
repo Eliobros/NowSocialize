@@ -23,6 +23,10 @@ export async function generateMetadata({
 
     const post = await db.collection("posts").findOne({ _id: new ObjectId(postId) })
     if (!post) return FALLBACK_METADATA
+    // Não vazar texto/imagem de post flagged/rejected nas meta tags
+    if (post.moderationStatus === "flagged" || post.moderationStatus === "rejected") {
+      return FALLBACK_METADATA
+    }
 
     const author = post.authorId
       ? await db

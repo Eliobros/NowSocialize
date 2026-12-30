@@ -53,6 +53,9 @@ export async function GET(request: NextRequest) {
             createdAt: 1,
             likes: 1,
             image: 1,
+            // O autor vê o estado de moderação dos próprios posts
+            moderationStatus: 1,
+            moderationReason: 1,
             "author._id": 1,
             "author.name": 1,
             "author.email": 1,

@@ -16,9 +16,9 @@ export async function POST(request: NextRequest) {
 
     const { userId, badgeType } = await request.json()
 
-    if (!VALID_BADGES.includes(badgeType)) {
+    if (!userId || !ObjectId.isValid(userId)) {
       return NextResponse.json(
-        { error: "Tipo de selo inválido" },
+        { error: "Utilizador inválido" },
         { status: 400 }
       )
     }
@@ -26,13 +26,29 @@ export async function POST(request: NextRequest) {
     const client = await clientPromise
     const db = client.db("socializenow")
 
+    // badgeType "none" remove o selo do utilizador
+    if (badgeType === "none") {
+      await db.collection("users").updateOne(
+        { _id: new ObjectId(userId) },
+        { $set: { isVerified: false }, $unset: { badgeType: "" } }
+      )
+      return NextResponse.json({ message: "Selo removido com sucesso" })
+    }
+
+    if (!VALID_BADGES.includes(badgeType)) {
+      return NextResponse.json(
+        { error: "Tipo de selo inválido" },
+        { status: 400 }
+      )
+    }
+
     await db.collection("users").updateOne(
       { _id: new ObjectId(userId) },
       { $set: { isVerified: true, badgeType } }
     )
 
-    return NextResponse.json({ 
-      message: `Selo "${badgeType}" atribuído com sucesso` 
+    return NextResponse.json({
+      message: `Selo "${badgeType}" atribuído com sucesso`
     })
 
   } catch (error) {

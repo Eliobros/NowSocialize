@@ -9,7 +9,8 @@
     "start": "next start",
     "cleanup-accounts": "node scripts/cleanup-accounts.js",
     "test:dashboard": "node --test tests/dashboard-stats.test.mjs",
-    "test:chat-links": "node --test tests/message-links.test.mjs"
+    "test:chat-links": "node --test tests/message-links.test.mjs",
+    "test:moderation": "node --test tests/moderation.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.844.0",

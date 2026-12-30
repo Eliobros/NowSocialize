@@ -10,7 +10,24 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Textarea } from "@/components/ui/textarea"
-import { CheckCircle, XCircle, Shield, MessageSquare, Loader2, Flag, Megaphone, Trash2 } from "lucide-react"
+import { CheckCircle, XCircle, Shield, MessageSquare, Loader2, Flag, Megaphone, Trash2, Bot, Search } from "lucide-react"
+
+function formatDateSafe(value?: string | null): string {
+  if (!value) return "Data não disponível"
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? "Data não disponível" : date.toLocaleString("pt-BR")
+}
+
+const BADGE_OPTIONS = [
+  { value: "verificado", label: "✅ Verificado" },
+  { value: "dev", label: "💻 Desenvolvedor" },
+  { value: "dev_sn", label: "🟣 Dev SocializeNow" },
+  { value: "empresa", label: "🏢 Empresa Oficial" },
+  { value: "escola", label: "🏫 Escola Oficial" },
+  { value: "professor", label: "🎓 Professor Verificado" },
+  { value: "parceiro", label: "🤝 Parceiro Oficial" },
+  { value: "dono", label: "👑 Dono" },
+]
 
 interface VerifyRequest {
   _id: string
@@ -39,9 +56,37 @@ interface PostReport {
   details?: string
   status: string
   createdAt: string
-  post: { _id: string; content: string; image?: string | null; createdAt: string } | null
+  post: {
+    _id: string
+    content: string
+    image?: string | null
+    createdAt: string
+    moderation?: { status: string; reason: string; category: string; riskScore: number } | null
+  } | null
   author: { _id: string; name: string; username: string; avatar: string } | null
   reporter: { _id: string; name: string; username: string } | null
+}
+
+interface FlaggedPost {
+  _id: string
+  content: string
+  image?: string | null
+  createdAt: string
+  moderationReason: string
+  moderationCategory: string
+  moderationRiskScore: number
+  moderatedAt?: string | null
+  author: { _id: string; name: string; username: string; avatar: string } | null
+}
+
+interface AdminUserResult {
+  _id: string
+  name: string
+  username: string
+  email: string
+  avatar: string
+  isVerified: boolean
+  badgeType: string | null
 }
 
 interface Announcement {
@@ -78,6 +123,12 @@ export default function AdminPage() {
   const [manualBadgeType, setManualBadgeType] = useState("verificado")
   const [badgeSuccess, setBadgeSuccess] = useState("")
   const [postReports, setPostReports] = useState<PostReport[]>([])
+  const [reportsPendingCount, setReportsPendingCount] = useState<number | null>(null)
+  const [flaggedPosts, setFlaggedPosts] = useState<FlaggedPost[]>([])
+  const [badgeQuery, setBadgeQuery] = useState("")
+  const [badgeResults, setBadgeResults] = useState<AdminUserResult[]>([])
+  const [badgeSearching, setBadgeSearching] = useState(false)
+  const [selectedBadgeUser, setSelectedBadgeUser] = useState<AdminUserResult | null>(null)
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
   const [announcementForm, setAnnouncementForm] = useState({ title: "", content: "" })
   const [announcementSuccess, setAnnouncementSuccess] = useState("")
@@ -127,7 +178,11 @@ export default function AdminPage() {
     await Promise.all([
       load("verify", "/api/admin/verify-requests", (d) => setVerifyRequests(d.requests || [])),
       load("support", "/api/admin/support-tickets", (d) => setSupportTickets(d.tickets || [])),
-      load("reports", "/api/admin/reports", (d) => setPostReports(d.reports || [])),
+      load("reports", "/api/admin/reports", (d) => {
+        setPostReports(d.reports || [])
+        setReportsPendingCount(typeof d.pendingCount === "number" ? d.pendingCount : null)
+      }),
+      load("moderation", "/api/admin/moderation", (d) => setFlaggedPosts(d.posts || [])),
       load("announcements", "/api/admin/announcements", (d) => setAnnouncements(d.announcements || [])),
     ])
 
@@ -173,6 +228,79 @@ export default function AdminPage() {
     }
   }
 
+  const handleModeration = async (postId: string, action: "approve" | "reject") => {
+    try {
+      const token = sessionStorage.getItem("admin_token")
+      const response = await fetch(`/api/admin/moderation/${postId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-token": token || "",
+        },
+        body: JSON.stringify({ action }),
+      })
+      if (response.ok) fetchData()
+      else setError("Erro ao rever o post sinalizado")
+    } catch {
+      setError("Erro ao rever o post sinalizado")
+    }
+  }
+
+  const handleBadgeSearch = async (value: string) => {
+    setBadgeQuery(value)
+    setSelectedBadgeUser(null)
+    if (value.trim().length < 2) {
+      setBadgeResults([])
+      return
+    }
+    setBadgeSearching(true)
+    try {
+      const token = sessionStorage.getItem("admin_token")
+      const res = await fetch(`/api/admin/users/search?q=${encodeURIComponent(value.trim())}`, {
+        headers: { "x-admin-token": token || "" },
+      })
+      const data = await res.json()
+      setBadgeResults(res.ok ? data.users || [] : [])
+    } catch {
+      setBadgeResults([])
+    } finally {
+      setBadgeSearching(false)
+    }
+  }
+
+  const handleSelectBadgeUser = (user: AdminUserResult) => {
+    setSelectedBadgeUser(user)
+    setManualBadgeUserId(user._id)
+    setManualBadgeType(user.badgeType || "verificado")
+    setBadgeResults([])
+    setBadgeQuery(`${user.name} (@${user.username || user.email})`)
+  }
+
+  const handleRemoveBadge = async () => {
+    if (!manualBadgeUserId) return
+    try {
+      const token = sessionStorage.getItem("admin_token")
+      const response = await fetch("/api/admin/set-badge", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-token": token || "",
+        },
+        body: JSON.stringify({ userId: manualBadgeUserId, badgeType: "none" }),
+      })
+      const data = await response.json()
+      if (response.ok) {
+        setBadgeSuccess(data.message)
+        setSelectedBadgeUser((prev) => (prev ? { ...prev, isVerified: false, badgeType: null } : prev))
+        setTimeout(() => setBadgeSuccess(""), 3000)
+      } else {
+        setError(data.error)
+      }
+    } catch {
+      setError("Erro ao remover selo")
+    }
+  }
+
   const handleAnnouncement = async () => {
     if (!announcementForm.title.trim() || !announcementForm.content.trim()) return
     try {
@@ -215,6 +343,8 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
       if (response.ok) {
         setBadgeSuccess(data.message)
         setManualBadgeUserId("")
+        setSelectedBadgeUser(null)
+        setBadgeQuery("")
         setTimeout(() => setBadgeSuccess(""), 3000)
       } else {
         setError(data.error)
@@ -290,29 +420,97 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
         )}
 
         <Tabs defaultValue="verify" className="space-y-6">
-          <TabsList className="flex w-full flex-col h-auto sm:flex-row">
-  <TabsTrigger value="verify" className="w-full gap-2">
+          <TabsList className="flex h-auto w-full flex-row flex-nowrap justify-start gap-1 overflow-x-auto border-b bg-transparent p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+  <TabsTrigger value="verify" className="shrink-0 gap-2 whitespace-nowrap">
     <Shield className="h-4 w-4" />
     Verificações ({verifyRequests.filter((r) => r.verificationStatus === "awaiting_team_review").length})
   </TabsTrigger>
-  <TabsTrigger value="support" className="w-full gap-2">
+  <TabsTrigger value="moderation" className="shrink-0 gap-2 whitespace-nowrap">
+    <Bot className="h-4 w-4" />
+    Moderação IA ({flaggedPosts.length})
+  </TabsTrigger>
+  <TabsTrigger value="reports" className="shrink-0 gap-2 whitespace-nowrap">
+    <Flag className="h-4 w-4" />
+    Denúncias ({reportsPendingCount ?? postReports.filter((r) => r.status === "pending").length})
+  </TabsTrigger>
+  <TabsTrigger value="support" className="shrink-0 gap-2 whitespace-nowrap">
     <MessageSquare className="h-4 w-4" />
     Suporte ({supportTickets.filter((t) => t.status === "open").length})
   </TabsTrigger>
-  <TabsTrigger value="badges" className="w-full gap-2">
+  <TabsTrigger value="badges" className="shrink-0 gap-2 whitespace-nowrap">
     <Shield className="h-4 w-4" />
     Selos
   </TabsTrigger>
-  <TabsTrigger value="reports" className="w-full gap-2">
-    <Flag className="h-4 w-4" />
-    Denúncias ({postReports.filter((r) => r.status === "pending").length})
-  </TabsTrigger>
-  <TabsTrigger value="announcements" className="w-full gap-2">
+  <TabsTrigger value="announcements" className="shrink-0 gap-2 whitespace-nowrap">
     <Megaphone className="h-4 w-4" />
     Avisos
   </TabsTrigger>
 </TabsList>
           
+          <TabsContent value="moderation">
+            <div className="space-y-6">
+              {sectionErrors.moderation && (
+                <Alert variant="destructive">
+                  <AlertDescription>Não foi possível carregar os posts sinalizados: {sectionErrors.moderation}</AlertDescription>
+                </Alert>
+              )}
+              {loading ? (
+                <div className="flex justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>
+              ) : flaggedPosts.length === 0 ? (
+                <Card><CardContent className="text-center py-12"><p className="text-gray-500">Nenhum post sinalizado pela IA aguardando revisão</p></CardContent></Card>
+              ) : (
+                flaggedPosts.map((post) => (
+                  <Card key={post._id}>
+                    <CardHeader>
+                      <div className="flex items-center gap-3">
+                        <Avatar className="shrink-0">
+                          <AvatarImage src={post.author?.avatar || "/placeholder.svg"} />
+                          <AvatarFallback>{post.author?.name?.[0] || "?"}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <h3 className="truncate font-semibold">{post.author?.name || "Autor desconhecido"}</h3>
+                          <p className="truncate text-sm text-gray-500">
+                            @{post.author?.username || "—"} • {formatDateSafe(post.createdAt)}
+                          </p>
+                        </div>
+                        <Badge variant="destructive" className="ml-auto shrink-0 whitespace-nowrap">
+                          Risco {post.moderationRiskScore}/100
+                        </Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          <Bot className="h-3.5 w-3.5" /> Parecer da IA
+                        </p>
+                        <p className="mt-1 text-sm text-slate-700">
+                          <span className="font-medium">{post.moderationCategory}</span>
+                          {post.moderationReason ? ` — ${post.moderationReason}` : ""}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                        <p className="whitespace-pre-wrap break-words text-sm">{post.content || "Post com imagem"}</p>
+                        {post.image && (
+                          <img src={post.image} alt="" className="mt-2 max-h-52 w-full rounded-lg object-cover" />
+                        )}
+                      </div>
+                      <div className="flex w-full gap-2">
+                        <Button className="flex-1 py-2.5 text-sm" onClick={() => handleModeration(post._id, "approve")}>
+                          <CheckCircle className="mr-2 h-4 w-4" />
+                          Manter no Feed
+                        </Button>
+                        <Button variant="destructive" className="flex-1 py-2.5 text-sm" onClick={() => handleModeration(post._id, "reject")}>
+                          <Trash2 className="mr-2 h-4 w-4" />
+                          Remover Post
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+          </TabsContent>
+
           <TabsContent value="verify">
   <div className="space-y-6">
     {loading ? (
@@ -329,31 +527,34 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
       verifyRequests.map((request) => (
         <Card key={request._id}>
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Avatar>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar className="shrink-0">
                   <AvatarImage src={request.user.avatar || "/placeholder.svg"} />
-                  <AvatarFallback>{request.user.name[0]}</AvatarFallback>
+                  <AvatarFallback>{request.user.name?.[0] || "?"}</AvatarFallback>
                 </Avatar>
-                <div>
-                  <h3 className="font-semibold">{request.user.name}</h3>
-                  <p className="text-sm text-gray-500">@{request.user.username} • {request.user.email}</p>
+                <div className="min-w-0">
+                  <h3 className="truncate font-semibold">{request.user.name}</h3>
+                  <p className="truncate text-sm text-gray-500">@{request.user.username}</p>
+                  <p className="truncate text-xs text-gray-400">{request.user.email}</p>
                 </div>
               </div>
-              <div className="flex flex-col gap-1 items-end">
+              <div className="flex shrink-0 flex-col items-end gap-1">
                 <Badge variant={
                   request.verificationStatus === "awaiting_team_review" ? "default" :
                   request.verificationStatus === "approved" ? "secondary" :
                   request.verificationStatus === "rejected" ? "destructive" : "outline"
-                }>
-                  {request.verificationStatus === "pending_identity" && "⏳ Verificando identidade"}
-                  {request.verificationStatus === "awaiting_team_review" && "🔍 Aguardando equipe"}
-                  {request.verificationStatus === "approved" && "✅ Aprovado"}
-                  {request.verificationStatus === "rejected" && "❌ Rejeitado"}
+                } className="whitespace-nowrap">
+                  {request.verificationStatus === "pending_identity" ? "⏳ Verificando identidade" :
+                  request.verificationStatus === "awaiting_team_review" ? "🔍 Aguardando equipe" :
+                  request.verificationStatus === "approved" ? "✅ Aprovado" :
+                  request.verificationStatus === "rejected" ? "❌ Rejeitado" : "⏳ Pendente"}
                 </Badge>
-                <Badge variant="outline" className="text-xs">
-                  {request.identityStatus === "identity_verified" ? "🪪 Identidade verificada" : "⏳ Identidade pendente"}
-                </Badge>
+                {request.identityStatus === "identity_verified" && (
+                  <Badge variant="outline" className="whitespace-nowrap text-xs">
+                    🪪 Identidade verificada
+                  </Badge>
+                )}
               </div>
             </div>
           </CardHeader>
@@ -373,7 +574,7 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
               </div>
               <div>
                 <label className="text-sm font-medium">Submetido em:</label>
-                <p className="text-sm">{new Date(request.submittedAt).toLocaleString("pt-BR")}</p>
+                <p className="text-sm">{formatDateSafe(request.submittedAt)}</p>
               </div>
             </div>
 
@@ -512,7 +713,7 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
 
                       <div>
                         <label className="text-sm font-medium">Data:</label>
-                        <p>{new Date(ticket.createdAt).toLocaleString("pt-BR")}</p>
+                        <p>{formatDateSafe(ticket.createdAt)}</p>
                       </div>
 
                       {ticket.status === "open" && (
@@ -543,32 +744,45 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
                   <Card key={report._id}>
                     <CardHeader>
                       <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <Avatar>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <Avatar className="shrink-0">
                             <AvatarImage src={report.author?.avatar || "/placeholder.svg"} />
                             <AvatarFallback>{report.author?.name?.[0] || "?"}</AvatarFallback>
                           </Avatar>
-                          <div>
-                            <h3 className="font-semibold">{report.author?.name || "Autor desconhecido"}</h3>
-                            <p className="text-sm text-gray-500">
-                              Denunciado por {report.reporter?.name || "usuário"} • {new Date(report.createdAt).toLocaleString("pt-BR")}
+                          <div className="min-w-0">
+                            <h3 className="truncate font-semibold">{report.author?.name || "Autor desconhecido"}</h3>
+                            <p className="truncate text-sm text-gray-500">
+                              Denunciado por {report.reporter?.name || "usuário"} • {formatDateSafe(report.createdAt)}
                             </p>
                           </div>
                         </div>
-                        <Badge variant={report.status === "pending" ? "default" : report.status === "post_removed" ? "destructive" : "secondary"}>
+                        <Badge className="shrink-0 whitespace-nowrap" variant={report.status === "pending" ? "default" : report.status === "post_removed" ? "destructive" : "secondary"}>
                           {report.status === "pending" ? "Pendente" : report.status === "post_removed" ? "Post removido" : "Rejeitada"}
                         </Badge>
                       </div>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                      <div>
-                        <label className="text-sm font-medium">Motivo da denúncia:</label>
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          <Badge>{report.reason}</Badge>
-                          {report.subreason && <Badge variant="outline">{report.subreason}</Badge>}
-                        </div>
-                        {report.details && <p className="mt-2 text-sm text-gray-600">{report.details}</p>}
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                        <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Motivo da denúncia</label>
+                        <p className="mt-1 text-sm font-medium text-slate-800">
+                          {report.reason}
+                          {report.subreason ? <span className="font-normal text-slate-600"> — {report.subreason}</span> : null}
+                        </p>
+                        {report.details && <p className="mt-1 text-sm text-slate-600">{report.details}</p>}
                       </div>
+                      {report.post?.moderation && (
+                        <div className="rounded-xl border border-violet-200 bg-violet-50 p-3">
+                          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-violet-600">
+                            <Bot className="h-3.5 w-3.5" /> Parecer da IA
+                          </p>
+                          <p className="mt-1 text-sm text-violet-900">
+                            <span className="font-medium">{report.post.moderation.category}</span>
+                            {" · "}risco {report.post.moderation.riskScore}/100
+                            {" · "}{report.post.moderation.status}
+                            {report.post.moderation.reason ? ` — ${report.post.moderation.reason}` : ""}
+                          </p>
+                        </div>
+                      )}
                       {report.post ? (
                         <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
                           <p className="text-sm whitespace-pre-wrap break-words">{report.post.content || "Post com imagem"}</p>
@@ -638,7 +852,7 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
                   <CardContent className="py-4">
                     <div className="flex items-center justify-between gap-3">
                       <h3 className="font-semibold">{announcement.title}</h3>
-                      <span className="text-xs text-gray-500">{new Date(announcement.createdAt).toLocaleString("pt-BR")}</span>
+                      <span className="shrink-0 text-xs text-gray-500">{formatDateSafe(announcement.createdAt)}</span>
                     </div>
                     <p className="mt-1 text-sm whitespace-pre-wrap">{announcement.content}</p>
                     <p className="mt-2 text-xs text-gray-500">Enviado para {announcement.recipientsCount} usuários</p>
@@ -654,35 +868,101 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
                 <CardTitle>Atribuir Selo Manualmente</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div>
-                  <label className="text-sm font-medium">ID do Usuário</label>
-                  <Input
-                    placeholder="Cole o ID do usuário aqui"
-                    value={manualBadgeUserId}
-                    onChange={(e) => setManualBadgeUserId(e.target.value)}
-                  />
+                <div className="relative">
+                  <label className="text-sm font-medium">Buscar utilizador</label>
+                  <div className="relative mt-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                    <Input
+                      placeholder="Buscar por nome, @usuário ou e-mail..."
+                      value={badgeQuery}
+                      onChange={(e) => handleBadgeSearch(e.target.value)}
+                      className="pl-9"
+                    />
+                    {badgeSearching && (
+                      <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-gray-400" />
+                    )}
+                  </div>
+                  {badgeResults.length > 0 && (
+                    <div className="absolute inset-x-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-lg">
+                      {badgeResults.map((user) => (
+                        <button
+                          key={user._id}
+                          type="button"
+                          onClick={() => handleSelectBadgeUser(user)}
+                          className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-gray-50"
+                        >
+                          <Avatar className="h-9 w-9 shrink-0">
+                            <AvatarImage src={user.avatar || "/placeholder.svg"} />
+                            <AvatarFallback>{user.name?.[0] || "?"}</AvatarFallback>
+                          </Avatar>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">{user.name}</span>
+                            <span className="block truncate text-xs text-gray-500">
+                              @{user.username || "—"} • {user.email}
+                            </span>
+                          </span>
+                          {user.badgeType && (
+                            <Badge variant="outline" className="shrink-0 text-xs">{user.badgeType}</Badge>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
+
+                {selectedBadgeUser && (
+                  <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
+                    <Avatar className="shrink-0">
+                      <AvatarImage src={selectedBadgeUser.avatar || "/placeholder.svg"} />
+                      <AvatarFallback>{selectedBadgeUser.name?.[0] || "?"}</AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{selectedBadgeUser.name}</p>
+                      <p className="truncate text-xs text-gray-500">
+                        @{selectedBadgeUser.username || "—"} • {selectedBadgeUser.email}
+                      </p>
+                    </div>
+                    <Badge variant={selectedBadgeUser.isVerified ? "default" : "outline"} className="shrink-0 whitespace-nowrap">
+                      {selectedBadgeUser.isVerified ? selectedBadgeUser.badgeType || "verificado" : "Sem selo"}
+                    </Badge>
+                  </div>
+                )}
+
                 <div>
                   <label className="text-sm font-medium">Tipo de Selo</label>
-                  <select
-                    value={manualBadgeType}
-                    onChange={(e) => setManualBadgeType(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <option value="verificado">✅ Verificado (Azul Claro)</option>
-                    <option value="dev">💻 Desenvolvedor (Verde)</option>
-                    <option value="dev_sn">🟣 Dev SocializeNow (Roxo)</option>
-                    <option value="empresa">🏢 Empresa Oficial (Azul)</option>
-                    <option value="escola">🏫 Escola Oficial (Verde-Água)</option>
-                    <option value="professor">🎓 Professor Verificado (Índigo)</option>
-                    <option value="parceiro">🤝 Parceiro Oficial (Carmesim)</option>
-                    <option value="dono">👑 Dono (Dourado)</option>
-                  </select>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {BADGE_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setManualBadgeType(option.value)}
+                        className={
+                          manualBadgeType === option.value
+                            ? "rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white"
+                            : "rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50"
+                        }
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <Button onClick={handleSetManualBadge} disabled={!manualBadgeUserId}>
-                  <Shield className="h-4 w-4 mr-2" />
-                  Atribuir Selo
-                </Button>
+
+                <div className="flex w-full flex-wrap gap-2">
+                  <Button onClick={handleSetManualBadge} disabled={!manualBadgeUserId} className="flex-1">
+                    <Shield className="h-4 w-4 mr-2" />
+                    Atribuir Selo
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={handleRemoveBadge}
+                    disabled={!manualBadgeUserId || !selectedBadgeUser?.isVerified}
+                    className="flex-1 text-red-600 hover:text-red-700"
+                  >
+                    <XCircle className="h-4 w-4 mr-2" />
+                    Remover Selo
+                  </Button>
+                </div>
                 {badgeSuccess && (
                   <Alert>
                     <AlertDescription>{badgeSuccess}</AlertDescription>

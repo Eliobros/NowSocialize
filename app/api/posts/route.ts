@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
 import cloudinary from '@/lib/cloudinary';
+import { moderatePostContent } from "@/lib/moderation/moderatePost";
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key";
 
@@ -34,6 +35,13 @@ export async function GET(request: NextRequest) {
 
     const postsList = await posts
       .aggregate([
+        {
+          // Feed público: esconde flagged/rejected; posts antigos sem
+          // moderationStatus continuam visíveis ($nin casa campo ausente).
+          $match: {
+            moderationStatus: { $nin: ["flagged", "rejected"] },
+          },
+        },
         {
           $lookup: {
             from: "users",
@@ -203,6 +211,31 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Moderação automática (texto + imagem) antes de guardar.
+    // Falha/timeout da IA cai no fallback "approved" do serviço e nunca
+    // trava a criação; "rejected" bloqueia; "flagged" fica oculto do feed.
+    const moderation = await moderatePostContent({
+      text: content,
+      imageUrl: imagePath || undefined,
+    });
+
+    if (moderation.status === "rejected") {
+      return NextResponse.json(
+        {
+          error:
+            `O seu post não pôde ser publicado porque viola as diretrizes da comunidade` +
+            (moderation.reason ? `: ${moderation.reason}` : ".") +
+            ` Ajuste o conteúdo e tente novamente.`,
+          moderation: {
+            status: moderation.status,
+            category: moderation.category,
+            reason: moderation.reason,
+          },
+        },
+        { status: 400 }
+      );
+    }
+
     // Conexão com MongoDB
     const client = await clientPromise;
     const db = client.db("socializenow");
@@ -214,6 +247,11 @@ export async function POST(request: NextRequest) {
       createdAt: new Date(),
       likes: 0,
       commentsCount: 0,
+      moderationStatus: moderation.status,
+      moderationReason: moderation.reason,
+      moderationCategory: moderation.category,
+      moderationRiskScore: moderation.riskScore,
+      moderatedAt: new Date(),
     };
 
     if (imagePath) {
@@ -221,6 +259,15 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await posts.insertOne(newPost);
+
+    if (moderation.status === "flagged") {
+      return NextResponse.json({
+        message:
+          "Post recebido e em revisão pela moderação. Ele ficará visível no feed assim que for aprovado.",
+        postId: result.insertedId,
+        moderation: { status: moderation.status },
+      });
+    }
 
     return NextResponse.json({ message: "Post criado com sucesso", postId: result.insertedId });
   } catch (error) {

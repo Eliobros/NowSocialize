@@ -36,7 +36,9 @@ export async function GET(request: NextRequest) {
             personaInquiryId: 1,
             identityStatus: 1,
             verificationStatus: 1,
+            status: 1,
             submittedAt: 1,
+            createdAt: 1,
             updatedAt: 1,
             "user.name": 1,
             "user.email": 1,
@@ -50,7 +52,21 @@ export async function GET(request: NextRequest) {
       ])
       .toArray()
 
-    return NextResponse.json({ requests })
+    // Pedidos antigos (Persona) guardam createdAt/status em vez de
+    // submittedAt/verificationStatus — normalizar para a UI não mostrar
+    // "Invalid Date" nem badges vazios.
+    const normalized = requests.map((r: any) => ({
+      ...r,
+      category: r.category || "",
+      reason: r.reason || "",
+      submittedAt: r.submittedAt || r.createdAt || null,
+      verificationStatus:
+        r.verificationStatus ||
+        (r.status === "processing" ? "pending_identity" : "awaiting_team_review"),
+      identityStatus: r.identityStatus || "",
+    }))
+
+    return NextResponse.json({ requests: normalized })
   } catch (error) {
     console.error("Get verify requests error:", error)
     return NextResponse.json(

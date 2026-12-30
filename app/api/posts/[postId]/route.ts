@@ -35,6 +35,15 @@ export async function GET(
       return NextResponse.json({ error: "Post não encontrado" }, { status: 404 })
     }
 
+    // Post sinalizado/rejeitado fica oculto para todos, exceto o autor
+    if (
+      post.moderationStatus &&
+      post.moderationStatus !== "approved" &&
+      String(post.authorId) !== String(userId)
+    ) {
+      return NextResponse.json({ error: "Post não encontrado" }, { status: 404 })
+    }
+
     // Buscar informações do autor
     const author = await users.findOne(
   { _id: new ObjectId(post.authorId) },

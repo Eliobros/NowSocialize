@@ -59,7 +59,10 @@ export async function GET(
     const followingCount = await follows.countDocuments({ followerId: targetUserId })
 
     // Count posts
-    const postsCount = await posts.countDocuments({ authorId: targetUserId })
+    const postsCount = await posts.countDocuments({
+      authorId: targetUserId,
+      moderationStatus: { $nin: ["flagged", "rejected"] },
+    })
 
     // Check if current user is following this user
     const isFollowing = await follows.findOne({

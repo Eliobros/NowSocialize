@@ -55,6 +55,10 @@ export async function GET(request: NextRequest) {
             "post.content": 1,
             "post.image": 1,
             "post.createdAt": 1,
+            "post.moderationStatus": 1,
+            "post.moderationReason": 1,
+            "post.moderationCategory": 1,
+            "post.moderationRiskScore": 1,
             "author._id": 1,
             "author.name": 1,
             "author.username": 1,
@@ -67,7 +71,14 @@ export async function GET(request: NextRequest) {
       ])
       .toArray()
 
+    // Contador real de pendentes (não limitado à página de 100 itens)
+    const pendingCount = await db.collection("reports").countDocuments({
+      type: "post",
+      $or: [{ status: "pending" }, { status: { $exists: false } }],
+    })
+
     return NextResponse.json({
+      pendingCount,
       reports: reports.map((r: any) => ({
         _id: String(r._id),
         reason: r.reason,
@@ -81,6 +92,19 @@ export async function GET(request: NextRequest) {
               content: r.post.content || "",
               image: r.post.image || null,
               createdAt: r.post.createdAt,
+              // Parecer da moderação automática sobre este post, quando existir
+              moderation:
+                r.post.moderationStatus || r.post.moderationReason
+                  ? {
+                      status: r.post.moderationStatus || "approved",
+                      reason: r.post.moderationReason || "",
+                      category: r.post.moderationCategory || "other",
+                      riskScore:
+                        typeof r.post.moderationRiskScore === "number"
+                          ? r.post.moderationRiskScore
+                          : 0,
+                    }
+                  : null,
             }
           : null,
         author: r.author?._id

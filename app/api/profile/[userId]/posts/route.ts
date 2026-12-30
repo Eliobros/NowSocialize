@@ -36,12 +36,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const posts = db.collection("posts")
 
     const targetUserId = new ObjectId(userId)
+    // O próprio autor continua a ver os posts flagged no perfil dele;
+    // para qualquer outra pessoa, flagged/rejected ficam ocultos.
+    const isOwnProfile = String(user.userId) === String(targetUserId)
 
     // Get posts with author information including badges and verification
     const postsList = await posts
       .aggregate([
         {
-          $match: { authorId: targetUserId },
+          $match: {
+            authorId: targetUserId,
+            ...(isOwnProfile
+              ? {}
+              : { moderationStatus: { $nin: ["flagged", "rejected"] } }),
+          },
         },
         {
           $lookup: {
