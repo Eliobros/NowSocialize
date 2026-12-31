@@ -85,6 +85,52 @@ export default function PagesPage() {
     avatar: "",
     coverImage: ""
   })
+  const [avatarFile, setAvatarFile] = useState<File | null>(null)
+  const [coverFile, setCoverFile] = useState<File | null>(null)
+  const [avatarPreview, setAvatarPreview] = useState("")
+  const [coverPreview, setCoverPreview] = useState("")
+
+  const handleImagePick = (kind: "avatar" | "cover", file: File | null) => {
+    if (!file) return
+    const preview = URL.createObjectURL(file)
+    if (kind === "avatar") {
+      setAvatarFile(file)
+      setAvatarPreview(preview)
+    } else {
+      setCoverFile(file)
+      setCoverPreview(preview)
+    }
+  }
+
+  const uploadPageImage = async (file: File, kind: "avatar" | "cover"): Promise<string> => {
+    const token = localStorage.getItem("token")
+    const fd = new FormData()
+    fd.append("file", file)
+    fd.append("kind", kind)
+    const res = await fetch("/api/pages/upload-image", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: fd,
+    })
+    const data = await res.json().catch(() => null)
+    if (!res.ok || !data?.url) throw new Error(data?.error || "Falha no upload da imagem")
+    return data.url as string
+  }
+
+  // Sobe avatar/capa escolhidos e devolve o formData já com as URLs finais
+  const withUploadedImages = async () => {
+    const next = { ...formData }
+    if (avatarFile) next.avatar = await uploadPageImage(avatarFile, "avatar")
+    if (coverFile) next.coverImage = await uploadPageImage(coverFile, "cover")
+    return next
+  }
+
+  const resetImagePicks = () => {
+    setAvatarFile(null)
+    setCoverFile(null)
+    setAvatarPreview("")
+    setCoverPreview("")
+  }
 
   useEffect(() => {
     const token = localStorage.getItem("token")
@@ -124,13 +170,14 @@ export default function PagesPage() {
 
     try {
       const token = localStorage.getItem("token")
+      const payload = await withUploadedImages()
       const response = await fetch("/api/pages", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       })
 
       const data = await response.json()
@@ -147,12 +194,13 @@ export default function PagesPage() {
           avatar: "",
           coverImage: ""
         })
+        resetImagePicks()
         fetchPages()
       } else {
         setError(data.error || "Erro ao criar página")
       }
-    } catch (error) {
-      setError("Erro de conexão")
+    } catch (error: any) {
+      setError(error?.message || "Erro de conexão")
     } finally {
       setSubmitting(false)
     }
@@ -167,13 +215,14 @@ export default function PagesPage() {
 
     try {
       const token = localStorage.getItem("token")
+      const payload = await withUploadedImages()
       const response = await fetch(`/api/pages/${selectedPage._id}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       })
 
       const data = await response.json()
@@ -182,12 +231,13 @@ export default function PagesPage() {
         setSuccess("Página atualizada com sucesso!")
         setShowEditDialog(false)
         setSelectedPage(null)
+        resetImagePicks()
         fetchPages()
       } else {
         setError(data.error || "Erro ao atualizar página")
       }
-    } catch (error) {
-      setError("Erro de conexão")
+    } catch (error: any) {
+      setError(error?.message || "Erro de conexão")
     } finally {
       setSubmitting(false)
     }
@@ -227,6 +277,7 @@ export default function PagesPage() {
 
   const openEditDialog = (page: Page) => {
     setSelectedPage(page)
+    resetImagePicks()
     setFormData({
       name: page.name,
       description: page.description,
@@ -312,6 +363,40 @@ export default function PagesPage() {
                     rows={3}
                     required
                   />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="pageAvatar">Foto da página (avatar)</Label>
+                    <div className="mt-1.5 flex items-center gap-3">
+                      <Avatar className="h-12 w-12 shrink-0 border border-gray-200">
+                        <AvatarImage src={avatarPreview || formData.avatar || undefined} className="object-cover" />
+                        <AvatarFallback className="bg-blue-600 text-white">P</AvatarFallback>
+                      </Avatar>
+                      <Input
+                        id="pageAvatar"
+                        type="file"
+                        accept="image/*"
+                        className="text-xs"
+                        onChange={(e) => handleImagePick("avatar", e.target.files?.[0] || null)}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <Label htmlFor="pageCover">Foto de capa</Label>
+                    <div className="mt-1.5 space-y-2">
+                      {(coverPreview || formData.coverImage) && (
+                        <img src={coverPreview || formData.coverImage} alt="" className="h-16 w-full rounded-lg object-cover" />
+                      )}
+                      <Input
+                        id="pageCover"
+                        type="file"
+                        accept="image/*"
+                        className="text-xs"
+                        onChange={(e) => handleImagePick("cover", e.target.files?.[0] || null)}
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div>
@@ -536,6 +621,40 @@ export default function PagesPage() {
                   rows={3}
                   required
                 />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="editPageAvatar">Foto da página (avatar)</Label>
+                  <div className="mt-1.5 flex items-center gap-3">
+                    <Avatar className="h-12 w-12 shrink-0 border border-gray-200">
+                      <AvatarImage src={avatarPreview || formData.avatar || undefined} className="object-cover" />
+                      <AvatarFallback className="bg-blue-600 text-white">P</AvatarFallback>
+                    </Avatar>
+                    <Input
+                      id="editPageAvatar"
+                      type="file"
+                      accept="image/*"
+                      className="text-xs"
+                      onChange={(e) => handleImagePick("avatar", e.target.files?.[0] || null)}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="editPageCover">Foto de capa</Label>
+                  <div className="mt-1.5 space-y-2">
+                    {(coverPreview || formData.coverImage) && (
+                      <img src={coverPreview || formData.coverImage} alt="" className="h-16 w-full rounded-lg object-cover" />
+                    )}
+                    <Input
+                      id="editPageCover"
+                      type="file"
+                      accept="image/*"
+                      className="text-xs"
+                      onChange={(e) => handleImagePick("cover", e.target.files?.[0] || null)}
+                    />
+                  </div>
+                </div>
               </div>
 
               <div>

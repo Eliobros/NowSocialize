@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
     const reports = await db
       .collection("reports")
       .aggregate([
-        { $match: { type: { $in: ["post", "conversation"] } } },
+        { $match: { type: { $in: ["post", "conversation", "page"] } } },
         { $sort: { createdAt: -1 } },
         { $limit: 100 },
         {
@@ -45,6 +45,15 @@ export async function GET(request: NextRequest) {
         },
         { $unwind: { path: "$reporterUser", preserveNullAndEmptyArrays: true } },
         {
+          $lookup: {
+            from: "pages",
+            localField: "pageId",
+            foreignField: "_id",
+            as: "page",
+          },
+        },
+        { $unwind: { path: "$page", preserveNullAndEmptyArrays: true } },
+        {
           $project: {
             reason: 1,
             subreason: 1,
@@ -65,6 +74,11 @@ export async function GET(request: NextRequest) {
             "author.name": 1,
             "author.username": 1,
             "author.avatar": 1,
+            "page._id": 1,
+            "page.name": 1,
+            "page.customUrl": 1,
+            "page.avatar": 1,
+            "page.category": 1,
             "reporterUser._id": 1,
             "reporterUser.name": 1,
             "reporterUser.username": 1,
@@ -75,7 +89,7 @@ export async function GET(request: NextRequest) {
 
     // Contador real de pendentes (não limitado à página de 100 itens)
     const pendingCount = await db.collection("reports").countDocuments({
-      type: { $in: ["post", "conversation"] },
+      type: { $in: ["post", "conversation", "page"] },
       $or: [{ status: "pending" }, { status: { $exists: false } }],
     })
 
@@ -119,7 +133,20 @@ export async function GET(request: NextRequest) {
               avatar: r.author.avatar || "",
             }
           : null,
-        reporter: r.reporterUser?._id
+        page: r.page?._id
+          ? {
+              _id: String(r.page._id),
+              name: r.page.name || "",
+              customUrl: r.page.customUrl || null,
+              avatar: r.page.avatar || null,
+              category: r.page.category || "",
+            }
+          : null,
+        // Denúncias de página: identidade do denunciante estritamente
+        // confidencial — nunca sai nesta resposta
+        reporter: r.type === "page"
+          ? null
+          : r.reporterUser?._id
           ? {
               _id: String(r.reporterUser._id),
               name: r.reporterUser.name || "Usuário",

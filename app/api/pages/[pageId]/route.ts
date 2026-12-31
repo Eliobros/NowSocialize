@@ -2,6 +2,8 @@ import { type NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
+import { ensurePagesIndexes, isDuplicateKeyError } from "@/lib/pages";
+import { moderatePostContent } from "@/lib/moderation/moderatePost";
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key";
 
@@ -113,6 +115,7 @@ export async function PUT(
     }
 
     const pageObjectId = new ObjectId(pageId);
+    await ensurePagesIndexes(db);
 
     // Verificar se a página existe e se o usuário é o dono
     const existingPage = await pages.findOne({
@@ -128,6 +131,23 @@ export async function PUT(
       return NextResponse.json({
         error: "Você não tem permissão para editar esta página"
       }, { status: 403 });
+    }
+
+    // Moderação da IA quando nome/descrição mudam (mesma dos posts)
+    let moderationFields: Record<string, unknown> = {};
+    if (name !== existingPage.name || description !== existingPage.description) {
+      const moderation = await moderatePostContent({ text: `${name}\n${description}` });
+      if (moderation.status === "rejected") {
+        return NextResponse.json({
+          error: `O nome/descrição da página viola as diretrizes da comunidade${moderation.reason ? `: ${moderation.reason}` : "."} Ajusta e tenta novamente.`,
+          moderation: { status: moderation.status, category: moderation.category, reason: moderation.reason },
+        }, { status: 400 });
+      }
+      moderationFields = {
+        moderationStatus: moderation.status,
+        moderationReason: moderation.reason,
+        moderatedAt: new Date(),
+      };
     }
 
     // Verificar se já existe uma página com o mesmo nome (exceto a atual)
@@ -175,10 +195,20 @@ export async function PUT(
       customUrl: customUrl || null,
       avatar: avatar || existingPage.avatar,
       coverImage: coverImage || existingPage.coverImage,
+      ...moderationFields,
       updatedAt: new Date()
     };
 
-    await pages.updateOne({ _id: pageObjectId }, { $set: updateData });
+    try {
+      await pages.updateOne({ _id: pageObjectId }, { $set: updateData });
+    } catch (error) {
+      if (isDuplicateKeyError(error)) {
+        return NextResponse.json({
+          error: "Esta URL customizada já está em uso"
+        }, { status: 400 });
+      }
+      throw error;
+    }
 
     const updatedPage = await pages.findOne({ _id: pageObjectId });
 

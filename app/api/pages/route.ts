@@ -2,6 +2,8 @@ import { type NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
+import { ensurePagesIndexes, isDuplicateKeyError, MAX_PAGES_PER_USER, PAGE_LIMIT_EXEMPT_BADGES } from "@/lib/pages";
+import { moderatePostContent } from "@/lib/moderation/moderatePost";
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key";
 
@@ -91,12 +93,37 @@ export async function POST(request: NextRequest) {
     const client = await clientPromise;
     const db = client.db("socializenow");
     const pages = db.collection("pages");
+    await ensurePagesIndexes(db);
 
     const userId = new ObjectId(user.userId);
 
+    // Limite de páginas por utilizador comum (staff isento)
+    const owner = await db.collection("users").findOne(
+      { _id: userId },
+      { projection: { badgeType: 1 } }
+    );
+    const exempt = PAGE_LIMIT_EXEMPT_BADGES.includes(owner?.badgeType || "");
+    if (!exempt) {
+      const ownedCount = await pages.countDocuments({ ownerId: userId, isDeleted: { $ne: true } });
+      if (ownedCount >= MAX_PAGES_PER_USER) {
+        return NextResponse.json({
+          error: `Atingiste o limite de ${MAX_PAGES_PER_USER} páginas por conta. Apaga uma página antiga para criares outra.`
+        }, { status: 403 });
+      }
+    }
+
+    // Moderação automática do nome + descrição (mesma IA dos posts)
+    const moderation = await moderatePostContent({ text: `${name}\n${description}` });
+    if (moderation.status === "rejected") {
+      return NextResponse.json({
+        error: `O nome/descrição da página viola as diretrizes da comunidade${moderation.reason ? `: ${moderation.reason}` : "."} Ajusta e tenta novamente.`,
+        moderation: { status: moderation.status, category: moderation.category, reason: moderation.reason },
+      }, { status: 400 });
+    }
+
     // Verificar se já existe uma página com o mesmo nome para o usuário
-    const existingPage = await pages.findOne({ 
-      ownerId: userId, 
+    const existingPage = await pages.findOne({
+      ownerId: userId,
       name: name,
       isDeleted: { $ne: true }
     });
@@ -142,12 +169,25 @@ export async function POST(request: NextRequest) {
       followersCount: 0,
       postsCount: 0,
       isVerified: false,
+      moderationStatus: moderation.status,
+      moderationReason: moderation.reason,
+      moderatedAt: new Date(),
       createdAt: new Date(),
       updatedAt: new Date(),
       isDeleted: false
     };
 
-    const result = await pages.insertOne(newPage);
+    let result;
+    try {
+      result = await pages.insertOne(newPage);
+    } catch (error) {
+      if (isDuplicateKeyError(error)) {
+        return NextResponse.json({
+          error: "Esta URL customizada já está em uso"
+        }, { status: 400 });
+      }
+      throw error;
+    }
 
     const createdPage = {
       ...newPage,

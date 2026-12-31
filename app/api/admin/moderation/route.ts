@@ -47,7 +47,27 @@ export async function GET(request: NextRequest) {
       ])
       .toArray()
 
+    // Páginas sinalizadas pela IA (nome/descrição) aguardando revisão
+    const flaggedPages = await db
+      .collection("pages")
+      .find({ moderationStatus: "flagged", isDeleted: { $ne: true } })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .toArray()
+
     return NextResponse.json({
+      pages: flaggedPages.map((p: any) => ({
+        _id: String(p._id),
+        name: p.name || "",
+        description: p.description || "",
+        category: p.category || "",
+        customUrl: p.customUrl || null,
+        avatar: p.avatar || null,
+        coverImage: p.coverImage || null,
+        moderationReason: p.moderationReason || "",
+        createdAt: p.createdAt,
+        ownerId: String(p.ownerId),
+      })),
       posts: posts.map((p: any) => ({
         _id: String(p._id),
         content: p.content || "",

@@ -52,6 +52,7 @@ interface VerifyRequest {
 interface PostReport {
   _id: string
   type?: string
+  page?: { _id: string; name: string; customUrl: string | null; avatar?: string | null; category: string } | null
   conversationMessages?: { senderId: string; content: string; createdAt: string; verified: boolean }[] | null
   reason: string
   subreason?: string
@@ -67,6 +68,19 @@ interface PostReport {
   } | null
   author: { _id: string; name: string; username: string; avatar: string } | null
   reporter: { _id: string; name: string; username: string } | null
+}
+
+interface FlaggedPage {
+  _id: string
+  name: string
+  description: string
+  category: string
+  customUrl: string | null
+  avatar?: string | null
+  coverImage?: string | null
+  moderationReason: string
+  createdAt: string
+  ownerId: string
 }
 
 interface FlaggedPost {
@@ -127,6 +141,7 @@ export default function AdminPage() {
   const [postReports, setPostReports] = useState<PostReport[]>([])
   const [reportsPendingCount, setReportsPendingCount] = useState<number | null>(null)
   const [flaggedPosts, setFlaggedPosts] = useState<FlaggedPost[]>([])
+  const [flaggedPages, setFlaggedPages] = useState<FlaggedPage[]>([])
   const [badgeQuery, setBadgeQuery] = useState("")
   const [badgeResults, setBadgeResults] = useState<AdminUserResult[]>([])
   const [badgeSearching, setBadgeSearching] = useState(false)
@@ -184,7 +199,10 @@ export default function AdminPage() {
         setPostReports(d.reports || [])
         setReportsPendingCount(typeof d.pendingCount === "number" ? d.pendingCount : null)
       }),
-      load("moderation", "/api/admin/moderation", (d) => setFlaggedPosts(d.posts || [])),
+      load("moderation", "/api/admin/moderation", (d) => {
+        setFlaggedPosts(d.posts || [])
+        setFlaggedPages(d.pages || [])
+      }),
       load("announcements", "/api/admin/announcements", (d) => setAnnouncements(d.announcements || [])),
     ])
 
@@ -212,7 +230,7 @@ export default function AdminPage() {
   }
 }
 
-  const handleReport = async (reportId: string, action: "remove_post" | "reject") => {
+  const handleReport = async (reportId: string, action: "remove_post" | "reject" | "punish_page") => {
     try {
       const token = sessionStorage.getItem("admin_token")
       const response = await fetch(`/api/admin/reports/${reportId}`, {
@@ -245,6 +263,24 @@ export default function AdminPage() {
       else setError("Erro ao rever o post sinalizado")
     } catch {
       setError("Erro ao rever o post sinalizado")
+    }
+  }
+
+  const handlePageModeration = async (pageId: string, action: "approve" | "reject") => {
+    try {
+      const token = sessionStorage.getItem("admin_token")
+      const response = await fetch(`/api/admin/moderation/page/${pageId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-token": token || "",
+        },
+        body: JSON.stringify({ action }),
+      })
+      if (response.ok) fetchData()
+      else setError("Erro ao rever a página sinalizada")
+    } catch {
+      setError("Erro ao rever a página sinalizada")
     }
   }
 
@@ -429,7 +465,7 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
   </TabsTrigger>
   <TabsTrigger value="moderation" className="shrink-0 gap-2 whitespace-nowrap">
     <Bot className="h-4 w-4" />
-    Moderação IA ({flaggedPosts.length})
+    Moderação IA ({flaggedPosts.length + flaggedPages.length})
   </TabsTrigger>
   <TabsTrigger value="reports" className="shrink-0 gap-2 whitespace-nowrap">
     <Flag className="h-4 w-4" />
@@ -458,10 +494,54 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
               )}
               {loading ? (
                 <div className="flex justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>
-              ) : flaggedPosts.length === 0 ? (
-                <Card><CardContent className="text-center py-12"><p className="text-gray-500">Nenhum post sinalizado pela IA aguardando revisão</p></CardContent></Card>
+              ) : flaggedPosts.length === 0 && flaggedPages.length === 0 ? (
+                <Card><CardContent className="text-center py-12"><p className="text-gray-500">Nenhum post ou página sinalizados pela IA aguardando revisão</p></CardContent></Card>
               ) : (
-                flaggedPosts.map((post) => (
+                <>
+                {flaggedPages.map((page) => (
+                  <Card key={page._id}>
+                    <CardHeader>
+                      <div className="flex items-center gap-3">
+                        <Avatar className="shrink-0">
+                          <AvatarImage src={page.avatar || "/placeholder.svg"} />
+                          <AvatarFallback>{page.name?.[0] || "P"}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <h3 className="truncate font-semibold">{page.name}</h3>
+                          <p className="truncate text-sm text-gray-500">
+                            Página • {page.category} • {formatDateSafe(page.createdAt)}
+                          </p>
+                        </div>
+                        <Badge variant="destructive" className="ml-auto shrink-0 whitespace-nowrap">
+                          Página sinalizada
+                        </Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          <Bot className="h-3.5 w-3.5" /> Parecer da IA
+                        </p>
+                        <p className="mt-1 text-sm text-slate-700">{page.moderationReason || "Nome/descrição sinalizados"}</p>
+                      </div>
+                      {page.coverImage && (
+                        <img src={page.coverImage} alt="" className="max-h-36 w-full rounded-lg object-cover" />
+                      )}
+                      <p className="whitespace-pre-wrap break-words text-sm">{page.description}</p>
+                      <div className="flex w-full gap-2">
+                        <Button className="flex-1 py-2.5 text-sm" onClick={() => handlePageModeration(page._id, "approve")}>
+                          <CheckCircle className="mr-2 h-4 w-4" />
+                          Aprovar página
+                        </Button>
+                        <Button variant="destructive" className="flex-1 py-2.5 text-sm" onClick={() => handlePageModeration(page._id, "reject")}>
+                          <Trash2 className="mr-2 h-4 w-4" />
+                          Ocultar página
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+                {flaggedPosts.map((post) => (
                   <Card key={post._id}>
                     <CardHeader>
                       <div className="flex items-center gap-3">
@@ -508,7 +588,8 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
                       </div>
                     </CardContent>
                   </Card>
-                ))
+                ))}
+                </>
               )}
             </div>
           </TabsContent>
@@ -758,8 +839,8 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
                             </p>
                           </div>
                         </div>
-                        <Badge className="shrink-0 whitespace-nowrap" variant={report.status === "pending" ? "default" : report.status === "post_removed" ? "destructive" : "secondary"}>
-                          {report.status === "pending" ? "Pendente" : report.status === "post_removed" ? "Post removido" : "Rejeitada"}
+                        <Badge className="shrink-0 whitespace-nowrap" variant={report.status === "pending" ? "default" : report.status === "post_removed" || report.status === "page_removed" ? "destructive" : "secondary"}>
+                          {report.status === "pending" ? "Pendente" : report.status === "post_removed" ? "Post removido" : report.status === "page_removed" ? "Página removida" : "Rejeitada"}
                         </Badge>
                       </div>
                     </CardHeader>
@@ -785,7 +866,42 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
                           </p>
                         </div>
                       )}
-                      {report.conversationMessages ? (
+                      {report.page ? (
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
+                            <Avatar className="h-10 w-10 shrink-0 border border-gray-200">
+                              <AvatarImage src={report.page.avatar || "/placeholder.svg"} />
+                              <AvatarFallback>{report.page.name?.[0] || "P"}</AvatarFallback>
+                            </Avatar>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold">{report.page.name}</p>
+                              <p className="truncate text-xs text-gray-500">
+                                {report.page.category}
+                                {report.page.customUrl ? ` • /page/${report.page.customUrl}` : ""}
+                              </p>
+                            </div>
+                            <Badge variant="outline" className="ml-auto shrink-0 whitespace-nowrap">Página</Badge>
+                          </div>
+                          <p className="text-xs text-gray-400">
+                            Denunciante confidencial: a identidade de quem denunciou nunca é exibida nem enviada ao dono.
+                          </p>
+                          {report.status === "pending" && (
+                            <div className="flex w-full gap-2">
+                              <Button variant="destructive" className="flex-1 py-2.5 text-sm" onClick={() => handleReport(report._id, "punish_page")}>
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Punir e remover página
+                              </Button>
+                              <Button variant="outline" className="flex-1 py-2.5 text-sm" onClick={() => handleReport(report._id, "reject")}>
+                                <CheckCircle className="mr-2 h-4 w-4" />
+                                Rejeitar
+                              </Button>
+                            </div>
+                          )}
+                          {report.status === "page_removed" && (
+                            <Badge variant="destructive" className="whitespace-nowrap">Página removida</Badge>
+                          )}
+                        </div>
+                      ) : report.conversationMessages ? (
                         <div className="space-y-2">
                           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                             Mensagens partilhadas por quem denunciou (conversa cifrada)

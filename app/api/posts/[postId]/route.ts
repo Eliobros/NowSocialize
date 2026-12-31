@@ -48,7 +48,7 @@ export async function GET(
       return NextResponse.json({ error: "Post não encontrado" }, { status: 404 })
     }
 
-    // Buscar informações do autor
+    // Buscar informações do autor (página, se o post for dela)
     const author = await users.findOne(
   { _id: new ObjectId(post.authorId) },
       { projection: { name: 1, email: 1, avatar: 1, isVerified: 1 } }
@@ -56,6 +56,18 @@ export async function GET(
 
     if (!author) {
       return NextResponse.json({ error: "Autor não encontrado" }, { status: 404 })
+    }
+
+    const page = post.pageId
+      ? await db.collection("pages").findOne(
+          { _id: new ObjectId(post.pageId) },
+          { projection: { name: 1, avatar: 1, isVerified: 1, customUrl: 1, badgeType: 1, isDeleted: 1 } }
+        )
+      : null
+
+    // Post de página removida pela moderação: oculto para terceiros
+    if (page?.isDeleted && String(post.authorId) !== String(userId)) {
+      return NextResponse.json({ error: "Post não encontrado" }, { status: 404 })
     }
 
     // Verificar se o usuário atual curtiu o post
@@ -81,6 +93,20 @@ export async function GET(
       likes: typeof post.likes === 'number' ? post.likes : (post.likes?.length || 0),
       likedByUser,
       commentsCount,
+    }
+
+    if (page) {
+      formattedPost.author = {
+        _id: page._id.toString(),
+        name: page.name,
+        email: "",
+        avatar: page.avatar || "",
+        isVerified: Boolean(page.isVerified),
+        badgeType: page.badgeType || null,
+        pageCustomUrl: page.customUrl || null,
+        isPage: true,
+      } as any
+      ;(formattedPost as any).pageId = post.pageId?.toString()
     }
 
     return NextResponse.json({ post: formattedPost })
@@ -133,6 +159,13 @@ export async function DELETE(
 
     // Deletar o post - USA postId
     await posts.deleteOne({ _id: new ObjectId(postId) })
+
+    if ((post as any).pageId) {
+      await db.collection("pages").updateOne(
+        { _id: new ObjectId((post as any).pageId) },
+        { $inc: { postsCount: -1 } }
+      )
+    }
 
     // Opcional: deletar comentários e notificações relacionadas - USA postId
     const comments = db.collection("comments")

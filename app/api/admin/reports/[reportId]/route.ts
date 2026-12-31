@@ -19,7 +19,7 @@ export async function PUT(
     }
 
     const { action } = await request.json()
-    if (!["remove_post", "reject"].includes(action)) {
+    if (!["remove_post", "reject", "punish_page"].includes(action)) {
       return NextResponse.json({ error: "Ação inválida" }, { status: 400 })
     }
 
@@ -34,14 +34,62 @@ export async function PUT(
     if (report.status && report.status !== "pending") {
       return NextResponse.json({ error: "Esta denúncia já foi processada" }, { status: 409 })
     }
-    if (action === "remove_post" && report.type === "conversation") {
+    if (action === "remove_post" && report.type !== "post") {
       return NextResponse.json(
-        { error: "Denúncias de conversa não têm um post para remover; rejeite ou trate pelo perfil do utilizador." },
+        { error: "Esta denúncia não tem um post para remover; rejeite ou puna a página." },
         { status: 400 }
       )
     }
 
     const moderationReason = [report.reason, report.subreason].filter(Boolean).join(" — ")
+
+    if (action === "punish_page") {
+      if (report.type !== "page" || !report.pageId) {
+        return NextResponse.json({ error: "Esta denúncia não é de uma página" }, { status: 400 })
+      }
+      const page = await db.collection("pages").findOne({ _id: new ObjectId(report.pageId) })
+      if (!page) {
+        return NextResponse.json({ error: "Página não encontrada" }, { status: 404 })
+      }
+      if (page.isDeleted) {
+        return NextResponse.json({ error: "Esta página já foi removida" }, { status: 409 })
+      }
+
+      // Remoção imediata: some das rotas públicas, da busca e dos feeds
+      // (posts com este pageId são filtrados pelo estado da página)
+      await db.collection("pages").updateOne(
+        { _id: page._id },
+        { $set: { isDeleted: true, deletedAt: new Date(), deletedByModeration: true } }
+      )
+      await db.collection("reports").updateOne(
+        { _id: reportObjectId },
+        { $set: { status: "page_removed", processedAt: new Date() } }
+      )
+      await db.collection("reports").updateMany(
+        { type: "page", pageId: page._id, status: "pending", _id: { $ne: reportObjectId } },
+        { $set: { status: "page_removed", processedAt: new Date() } }
+      )
+
+      // Aviso anónimo ao dono: motivo da punição, zero dados do denunciante
+      const notifications = db.collection("notifications")
+      await notifications.insertOne({
+        userId: new ObjectId(page.ownerId),
+        type: "moderation",
+        message: `Aviso da Moderação: A tua página "${page.name}" foi removida por violar as diretrizes.`,
+        fullText: `Aviso da Moderação: A página "${page.name}" foi removida por não cumprir as diretrizes da comunidade (Motivo: ${moderationReason}). Os posts associados deixaram de ser exibidos. Se considerares que foi um engano, contacta o suporte da SocializeNow.`,
+        read: false,
+        createdAt: new Date(),
+      })
+      await sendPushToUser(String(page.ownerId), {
+        title: "SocializeNow",
+        body: `Aviso da Moderação: A tua página "${page.name}" foi removida por violar as diretrizes.`,
+        url: "/notifications",
+      })
+
+      return NextResponse.json({
+        message: "Página removida, posts ocultados e dono notificado (sem expor denunciantes).",
+      })
+    }
 
     if (action === "reject") {
       await db.collection("reports").updateOne(

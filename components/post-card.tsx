@@ -17,6 +17,8 @@ interface Post {
   _id: string
   content: string
   image?: string
+  pageId?: string | null
+  authorId?: string
   author: {
     name: string
     email: string
@@ -24,6 +26,8 @@ interface Post {
     avatar?: string
     isVerified?: boolean
     badgeType?: string
+    pageCustomUrl?: string | null
+    isPage?: boolean
   }
   createdAt: string
   likes: number
@@ -72,7 +76,7 @@ interface PostCardProps {
   onPostHidden?: (postId: string) => void
 }
 
-const REPORT_REASONS: Array<{ label: string; subreasons: string[] }> = [
+export const REPORT_REASONS: Array<{ label: string; subreasons: string[] }> = [
   { label: "Bullying ou Assédio", subreasons: ["Intimidação escolar", "Insultos pessoais", "Perseguição"] },
   { label: "Discurso de Ódio ou Violência", subreasons: ["Incentivo à violência", "Preconceito ou discriminação", "Ameaças"] },
   { label: "Conteúdo Impróprio ou Sensível", subreasons: ["Nudez ou conteúdo sexual", "Imagens chocantes", "Substâncias ilícitas"] },
@@ -212,7 +216,7 @@ export function PostCard({ post, currentUserId, onPostDeleted, onPostHidden }: P
   }
 
   const loadAuthorFollowing = async () => {
-    if (authorFollowing !== null || !currentUserId || currentUserId === post.author._id) return
+    if (authorFollowing !== null || !currentUserId || currentUserId === (post.authorId || post.author._id)) return
     try {
       const token = localStorage.getItem("token")
       const response = await fetch(`/api/profile/${post.author._id}`, {
@@ -492,18 +496,33 @@ export function PostCard({ post, currentUserId, onPostDeleted, onPostHidden }: P
     <Card className="w-full overflow-hidden p-4">
       <CardHeader className="p-0 pb-3">
         <div className="flex items-center gap-3">
-          <Avatar
-            className="h-10 w-10 shrink-0 cursor-pointer rounded-full border border-gray-200 transition-all hover:ring-2 hover:ring-blue-300"
-            onClick={() => setShowProfileModal(true)}
-          >
-            {post.author.avatar ? (
-              <AvatarImage src={post.author.avatar || "/placeholder.svg"} alt={post.author.name} className="object-cover" />
-            ) : null}
-            <AvatarFallback className="bg-blue-600 text-white">{getInitials(post.author.name)}</AvatarFallback>
-          </Avatar>
+          {post.author.isPage ? (
+            <Link href={`/page/${post.author.pageCustomUrl || post.author._id}`} aria-label={post.author.name}>
+              <Avatar className="h-10 w-10 shrink-0 cursor-pointer rounded-full border border-gray-200 transition-all hover:ring-2 hover:ring-blue-300">
+                {post.author.avatar ? (
+                  <AvatarImage src={post.author.avatar || "/placeholder.svg"} alt={post.author.name} className="object-cover" />
+                ) : null}
+                <AvatarFallback className="bg-blue-600 text-white">{getInitials(post.author.name)}</AvatarFallback>
+              </Avatar>
+            </Link>
+          ) : (
+            <Avatar
+              className="h-10 w-10 shrink-0 cursor-pointer rounded-full border border-gray-200 transition-all hover:ring-2 hover:ring-blue-300"
+              onClick={() => setShowProfileModal(true)}
+            >
+              {post.author.avatar ? (
+                <AvatarImage src={post.author.avatar || "/placeholder.svg"} alt={post.author.name} className="object-cover" />
+              ) : null}
+              <AvatarFallback className="bg-blue-600 text-white">{getInitials(post.author.name)}</AvatarFallback>
+            </Avatar>
+          )}
           <div className="min-w-0 flex-1">
             <Link
-              href={`/profile/${post.author._id}`}
+              href={
+                post.author.isPage
+                  ? `/page/${post.author.pageCustomUrl || post.author._id}`
+                  : `/profile/${post.author._id}`
+              }
               className="flex items-center gap-1 font-semibold text-[15px] text-gray-900 transition-colors hover:text-blue-600 dark:text-zinc-50"
             >
               <span className="truncate">{post.author.name}</span>
@@ -523,7 +542,7 @@ export function PostCard({ post, currentUserId, onPostDeleted, onPostHidden }: P
                 <Copy className="h-4 w-4 mr-2" strokeWidth={2} />
                 Copiar texto
               </DropdownMenuItem>
-              {currentUserId === post.author._id ? (
+              {currentUserId === (post.authorId || post.author._id) ? (
                 <DropdownMenuItem
                   onClick={() => setShowDeleteConfirm(true)}
                   className="text-red-600 focus:text-red-600 border-t border-gray-100 mt-1 pt-2"

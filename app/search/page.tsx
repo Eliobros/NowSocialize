@@ -24,8 +24,22 @@ interface User {
   badgeType?: string
 }
 
+interface PageResult {
+  _id: string
+  name: string
+  description: string
+  category: string
+  customUrl: string | null
+  avatar: string | null
+  isVerified: boolean
+  followersCount: number
+  isFollowing: boolean
+  isOwner: boolean
+}
+
 export default function SearchPage() {
   const [users, setUsers] = useState<User[]>([])
+  const [pages, setPages] = useState<PageResult[]>([])
   const [searchTerm, setSearchTerm] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
@@ -60,6 +74,21 @@ export default function SearchPage() {
         setUsers(data.users)
       } else {
         setError("Erro ao buscar usuários")
+      }
+
+      // Páginas públicas (silencioso se falhar)
+      try {
+        const pagesRes = await fetch(`/api/search/pages?q=${encodeURIComponent(query)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (pagesRes.ok) {
+          const pagesData = await pagesRes.json()
+          setPages(pagesData.pages || [])
+        } else {
+          setPages([])
+        }
+      } catch {
+        setPages([])
       }
     } catch (error) {
       setError("Erro de conexão")
@@ -195,6 +224,39 @@ export default function SearchPage() {
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
             </Alert>
+          </div>
+        )}
+
+        {pages.length > 0 && (
+          <div className="bg-white dark:bg-zinc-900 divide-y divide-gray-100 dark:divide-zinc-800 mb-3">
+            <p className="px-4 pt-3 text-xs font-semibold uppercase tracking-wide text-gray-400">Páginas</p>
+            {pages.map((page) => (
+              <Link
+                key={page._id}
+                href={`/page/${page.customUrl || page._id}`}
+                className="flex items-center gap-3 px-4 py-3 transition hover:bg-gray-50 dark:hover:bg-zinc-800"
+              >
+                <Avatar className="h-12 w-12 shrink-0 rounded-full border border-gray-200">
+                  <AvatarImage src={page.avatar || "/placeholder.svg"} alt={page.name} className="object-cover" />
+                  <AvatarFallback className="bg-indigo-600 text-white">{getInitials(page.name)}</AvatarFallback>
+                </Avatar>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1 truncate text-sm font-semibold text-gray-900 dark:text-zinc-50">
+                    {page.name}
+                    {page.isVerified && <VerifiedBadge type="empresa" size={14} />}
+                  </span>
+                  <span className="block truncate text-xs text-gray-500">
+                    {page.category} • {page.followersCount} seguidores
+                  </span>
+                  {page.description && (
+                    <span className="mt-0.5 block truncate text-xs text-gray-400">{page.description}</span>
+                  )}
+                </span>
+                <span className="shrink-0 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-600 dark:bg-blue-950">
+                  {page.isOwner ? "A tua página" : page.isFollowing ? "Seguindo" : "Ver página"}
+                </span>
+              </Link>
+            ))}
           </div>
         )}
 

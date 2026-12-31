@@ -43,6 +43,8 @@ export default function FeedPage() {
   const [loading, setLoading] = useState(true)
   const [posting, setPosting] = useState(false)
   const [error, setError] = useState("")
+  const [ownPages, setOwnPages] = useState<{ _id: string; name: string; avatar?: string; customUrl?: string | null }[]>([])
+  const [publishAsPageId, setPublishAsPageId] = useState("")
   const [user, setUser] = useState<UserData | null>(null) // Armazena os dados completos do usuário
   const [emailSent, setEmailSent] = useState(false)
   const [sendingEmail, setSendingEmail] = useState(false)
@@ -56,6 +58,22 @@ export default function FeedPage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const router = useRouter()
+
+  // Páginas próprias para o seletor "Publicar como:"
+  useEffect(() => {
+    const token = localStorage.getItem("token")
+    if (!token) return
+    fetch("/api/pages", { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.pages)) {
+          setOwnPages(
+            data.pages.filter((p: any) => p.moderationStatus !== "rejected")
+          )
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     const token = localStorage.getItem("token")
@@ -258,6 +276,7 @@ export default function FeedPage() {
         const formData = new FormData()
         formData.append("content", newPost)
         formData.append("image", selectedImage)
+        if (publishAsPageId) formData.append("pageId", publishAsPageId)
 
         response = await fetch("/api/posts", {
           method: "POST",
@@ -273,7 +292,7 @@ export default function FeedPage() {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ content: newPost }),
+          body: JSON.stringify({ content: newPost, pageId: publishAsPageId || undefined }),
         })
       }
 
@@ -406,6 +425,26 @@ export default function FeedPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleCreatePost} className="space-y-4">
+              {ownPages.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <label htmlFor="publishAs" className="shrink-0 text-xs font-medium text-muted-foreground">
+                    Publicar como:
+                  </label>
+                  <select
+                    id="publishAs"
+                    value={publishAsPageId}
+                    onChange={(e) => setPublishAsPageId(e.target.value)}
+                    className="h-9 min-w-0 flex-1 rounded-full border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    <option value="">{user?.name || "Perfil pessoal"}</option>
+                    {ownPages.map((page) => (
+                      <option key={page._id} value={page._id}>
+                        📄 {page.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="relative">
                 <Textarea
                   placeholder='O que você está pensando? (use @ para mencionar alguém)'

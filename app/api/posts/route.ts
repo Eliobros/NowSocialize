@@ -56,6 +56,23 @@ export async function GET(request: NextRequest) {
         },
         {
           $lookup: {
+            from: "pages",
+            localField: "pageId",
+            foreignField: "_id",
+            as: "pageData",
+          },
+        },
+        {
+          // Posts de páginas removidas pela moderação somem do feed
+          $match: {
+            $or: [
+              { pageId: { $exists: false } },
+              { "pageData.isDeleted": { $ne: true } },
+            ],
+          },
+        },
+        {
+          $lookup: {
             from: "likes",
             let: { postId: "$_id" },
             pipeline: [
@@ -112,12 +129,34 @@ export async function GET(request: NextRequest) {
             likedByUser: 1,
             commentsCount: 1,
             sharesCount: 1,
-            "author._id": 1,
-            "author.name": 1,
-            "author.email": 1,
-            "author.avatar": 1,
-            "author.isVerified": 1,
-            "author.badgeType": 1,
+            pageId: 1,
+            authorId: 1,
+            // Autor de exibição: se o post é de uma página, o cabeçalho
+            // mostra a página (nome/avatar/selo/link); senão, o utilizador
+            author: {
+              $cond: {
+                if: { $gt: [{ $size: "$pageData" }, 0] },
+                then: {
+                  _id: { $arrayElemAt: ["$pageData._id", 0] },
+                  name: { $arrayElemAt: ["$pageData.name", 0] },
+                  avatar: { $arrayElemAt: ["$pageData.avatar", 0] },
+                  isVerified: { $arrayElemAt: ["$pageData.isVerified", 0] },
+                  badgeType: { $arrayElemAt: ["$pageData.badgeType", 0] },
+                  pageCustomUrl: { $arrayElemAt: ["$pageData.customUrl", 0] },
+                  isPage: true,
+                },
+                else: {
+                  _id: "$author._id",
+                  name: "$author.name",
+                  email: "$author.email",
+                  avatar: "$author.avatar",
+                  isVerified: "$author.isVerified",
+                  badgeType: "$author.badgeType",
+                  pageCustomUrl: null,
+                  isPage: false,
+                },
+              },
+            },
             sharedPost: {
               $cond: {
                 if: { $gt: [{ $size: "$sharedPostData" }, 0] },
@@ -168,11 +207,13 @@ export async function POST(request: NextRequest) {
     const contentType = request.headers.get("content-type");
     let content = "";
     let imagePath = "";
+    let pageIdRaw = "";
 
     if (contentType?.includes("multipart/form-data")) {
       // Post com imagem
       const formData = await request.formData();
       content = (formData.get("content") as string) || "";
+      pageIdRaw = (formData.get("pageId") as string) || "";
       const image = formData.get("image") as File;
 
       if (!image && !content.trim()) {
@@ -207,6 +248,7 @@ export async function POST(request: NextRequest) {
       // Post só texto (JSON)
       const body = await request.json();
       content = body.content;
+      pageIdRaw = typeof body.pageId === "string" ? body.pageId : "";
 
       if (!content || typeof content !== "string" || !content.trim()) {
         return NextResponse.json({ error: "Conteúdo inválido" }, { status: 400 });
@@ -260,6 +302,27 @@ export async function POST(request: NextRequest) {
       newPost.image = imagePath;
     }
 
+    // Publicar como Página: só o dono, página ativa e fora de revisão
+    if (pageIdRaw) {
+      if (!ObjectId.isValid(pageIdRaw)) {
+        return NextResponse.json({ error: "Página inválida" }, { status: 400 });
+      }
+      const page = await db.collection("pages").findOne({ _id: new ObjectId(pageIdRaw) });
+      if (!page || page.isDeleted) {
+        return NextResponse.json({ error: "Página não encontrada" }, { status: 404 });
+      }
+      if (String(page.ownerId) !== String(user.userId)) {
+        return NextResponse.json({ error: "Só o dono pode publicar como esta página" }, { status: 403 });
+      }
+      if (page.moderationStatus === "rejected") {
+        return NextResponse.json(
+          { error: "Esta página foi removida pela moderação e não pode publicar." },
+          { status: 400 }
+        );
+      }
+      newPost.pageId = new ObjectId(pageIdRaw);
+    }
+
     // Link preview Open Graph: só depois de passar na moderação
     // (status !== 'rejected'). Falha/timeout devolve null e não bloqueia.
     const linkPreview = await extractLinkPreview(content);
@@ -268,6 +331,13 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await posts.insertOne(newPost);
+
+    if (newPost.pageId) {
+      await db.collection("pages").updateOne(
+        { _id: newPost.pageId },
+        { $inc: { postsCount: 1 } }
+      );
+    }
 
     if (moderation.status === "flagged") {
       return NextResponse.json({
