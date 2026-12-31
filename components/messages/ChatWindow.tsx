@@ -3,7 +3,7 @@
 import React, { useRef, useEffect, useState } from "react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Phone, Video, Info, ArrowDown, ArrowLeft, MessageCircle, Languages, Check, CheckCheck } from "lucide-react"
+import { Phone, Video, Info, ArrowDown, ArrowLeft, MessageCircle, Languages, Check, CheckCheck, Flag } from "lucide-react"
 import { Message, Conversation } from "@/types/message"
 import { VoicePlayer } from "@/components/messages/VoicePlayer"
 import { MessageText } from "@/components/messages/MessageText"
@@ -67,6 +67,9 @@ interface ChatWindowProps {
   currentUserId: string
   onCall?: (type: "audio" | "video") => void
   onInfo?: () => void
+  onReportConversation?: () => void
+  securityNoticeText?: string | null
+  onSecurityNoticeTap?: () => void
   onBack?: () => void
   isUserScrolling: boolean
   shouldAutoScroll: boolean
@@ -87,6 +90,9 @@ export function ChatWindow({
   currentUserId,
   onCall,
   onInfo,
+  onReportConversation,
+  securityNoticeText,
+  onSecurityNoticeTap,
   onBack,
   isUserScrolling,
   shouldAutoScroll,
@@ -311,6 +317,11 @@ export function ChatWindow({
                 )}
               </div>
             )}
+            {!isGroup && onReportConversation && (
+              <Button variant="ghost" size="sm" className="h-9 w-9 p-0 rounded-full text-muted-foreground hover:text-red-500" onClick={onReportConversation} title="Denunciar conversa">
+                <Flag className="h-5 w-5" />
+              </Button>
+            )}
             {onInfo && (
               <Button variant="ghost" size="sm" className="h-9 w-9 p-0 rounded-full text-muted-foreground hover:text-primary" onClick={onInfo}>
                 <Info className="h-5 w-5" />
@@ -329,6 +340,17 @@ export function ChatWindow({
           style={{ scrollBehavior: isUserScrolling ? "auto" : "smooth" }}
         >
           <div className="space-y-1 min-h-full flex flex-col justify-end w-full max-w-full min-w-0">
+            {securityNoticeText && (
+              <div className="my-4 text-center">
+                <button
+                  type="button"
+                  onClick={onSecurityNoticeTap}
+                  className="max-w-[90%] rounded-2xl bg-amber-100 px-3.5 py-2 text-[11px] leading-snug text-amber-900 shadow-sm transition hover:bg-amber-200 dark:bg-amber-950/60 dark:text-amber-100"
+                >
+                  {securityNoticeText}
+                </button>
+              </div>
+            )}
             {messages.map((message, index) => {
               const showTimestamp =
                 index === 0 ||

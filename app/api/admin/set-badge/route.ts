@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
 import { isAdminAuthorized } from "@/lib/adminAuth"
+import { sendPushToUser } from "@/lib/push/sendPushNotification"
 
 const VALID_BADGES = ["verificado", "dev", "dev_sn", "empresa", "escola", "professor", "parceiro", "dono"]
 
@@ -46,6 +47,20 @@ export async function POST(request: NextRequest) {
       { _id: new ObjectId(userId) },
       { $set: { isVerified: true, badgeType } }
     )
+
+    const badgeMessage = `Parabéns! Recebeste o selo "${badgeType}" da SocializeNow. 🎉`
+    await db.collection("notifications").insertOne({
+      userId: new ObjectId(userId),
+      type: "verification",
+      message: badgeMessage,
+      read: false,
+      createdAt: new Date(),
+    })
+    await sendPushToUser(userId, {
+      title: "SocializeNow",
+      body: badgeMessage,
+      url: "/profile",
+    })
 
     return NextResponse.json({
       message: `Selo "${badgeType}" atribuído com sucesso`

@@ -23,6 +23,14 @@ export interface Message {
   _id: string
   content: string
   originalContent?: string
+  isEncrypted?: boolean
+  encryptedContent?: string
+  e2eeText?: {
+    keyForRecipient: string
+    keyForSender: string
+    recipientId: string
+  }
+  signature?: string
   image?: string
   audioUrl?: string
   audioE2EE?: AudioE2EEMetadata
@@ -70,6 +78,7 @@ export interface Conversation {
     lastSeen?: string
     isOnline?: boolean
     isVerified?: boolean
+    preferredLanguage?: string
   }>
   lastMessage: {
     content: string

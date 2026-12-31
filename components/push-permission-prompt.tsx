@@ -13,14 +13,18 @@ function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-async function subscribeDevice(): Promise<boolean> {
+export async function subscribeDevice(): Promise<boolean> {
   try {
     const token = localStorage.getItem("token");
     if (!token) return false;
 
-    const keyRes = await fetch("/api/push/vapid-key");
-    if (!keyRes.ok) return false;
-    const { publicKey } = await keyRes.json();
+    let publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "";
+    if (!publicKey) {
+      const keyRes = await fetch("/api/push/vapid-key");
+      if (!keyRes.ok) return false;
+      ({ publicKey } = await keyRes.json());
+    }
+    if (!publicKey) return false;
 
     const registration = await navigator.serviceWorker.ready;
     let subscription = await registration.pushManager.getSubscription();

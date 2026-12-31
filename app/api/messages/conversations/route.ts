@@ -126,6 +126,7 @@ export async function GET(request: NextRequest) {
               avatar: 1,
               isOnline: 1,
               lastSeen: 1,
+              preferredLanguage: 1,
             },
             groupInfo: 1,
             lastMessage: 1,

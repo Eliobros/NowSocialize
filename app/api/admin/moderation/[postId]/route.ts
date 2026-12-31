@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
 import { isAdminAuthorized } from "@/lib/adminAuth"
+import { sendPushToUser } from "@/lib/push/sendPushNotification"
 
 // Revisão manual de um post flagged pela IA:
 // - "approve" → moderationStatus "approved" (volta ao feed público)
@@ -70,6 +71,11 @@ export async function PUT(
         fullText: `Aviso da Moderação: A sua publicação foi removida após revisão da nossa equipa, por não cumprir as diretrizes da comunidade (Motivo: ${reason}). Pedimos que mantenha um ambiente seguro e respeitoso para todos.`,
         read: false,
         createdAt: new Date(),
+      })
+      await sendPushToUser(String(post.authorId), {
+        title: "SocializeNow",
+        body: "Aviso da Moderação: Uma publicação sua foi removida por violar as diretrizes.",
+        url: "/notifications",
       })
     }
 

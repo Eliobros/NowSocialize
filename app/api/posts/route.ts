@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
 import cloudinary from '@/lib/cloudinary';
 import { moderatePostContent } from "@/lib/moderation/moderatePost";
+import { extractLinkPreview } from "@/lib/utils/fetchLinkPreview";
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key";
 
@@ -105,6 +106,7 @@ export async function GET(request: NextRequest) {
           $project: {
             content: 1,
             image: 1,
+            linkPreview: 1,
             createdAt: 1,
             likes: 1,
             likedByUser: 1,
@@ -256,6 +258,13 @@ export async function POST(request: NextRequest) {
 
     if (imagePath) {
       newPost.image = imagePath;
+    }
+
+    // Link preview Open Graph: só depois de passar na moderação
+    // (status !== 'rejected'). Falha/timeout devolve null e não bloqueia.
+    const linkPreview = await extractLinkPreview(content);
+    if (linkPreview) {
+      newPost.linkPreview = linkPreview;
     }
 
     const result = await posts.insertOne(newPost);

@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Loader2, MessageCircle, Plus, ArrowLeft, Search, Users, Phone } from "lucide-react"
+import { Loader2, MessageCircle, Plus, ArrowLeft, Search, Users, Phone, Lock } from "lucide-react"
 import { CallManager } from "@/components/call/call-manager"
 import { CallHistory } from "@/components/messages/CallHistory"
 import { CreateGroupModal } from "@/components/groups/CreateGroupModal"
@@ -26,6 +26,17 @@ import type { SchoolGroup, SchoolTab } from "@/components/school/types"
 import { useSocket } from "@/hooks/use-socket"
 import { useMessages } from "@/hooks/use-messages"
 import { User, Message } from "@/types/message"
+import { E2EESetupDialog } from "@/components/e2ee/E2EESetupDialog"
+import { getContactKeys, getE2EEState, getOwnPublicKey } from "@/lib/e2ee/setup"
+import {
+  computeContactFingerprint,
+  getPinnedFingerprint,
+  hasSeenNotice,
+  markNoticeSeen,
+  pinFingerprint,
+} from "@/lib/e2ee/fingerprint"
+import { decryptTextMessage, encodeTextPayload, encryptTextMessage, translateOnClient } from "@/lib/e2ee/text"
+import { getRecipientPublicKey } from "@/lib/audio-e2ee"
 
 function MessagesPageContent() {
   const router = useRouter()
@@ -59,6 +70,16 @@ function MessagesPageContent() {
   })
   const [tinaLoading, setTinaLoading] = useState(false)
   const [systemMessages, setSystemMessages] = useState<Message[]>([])
+  const [e2eeReady, setE2eeReady] = useState(false)
+  const [showE2EESetup, setShowE2EESetup] = useState(false)
+  const [securityNotice, setSecurityNotice] = useState<{
+    kind: "changed" | "activated"
+    contactId: string
+    contactName: string
+    code: string
+    hash: string
+  } | null>(null)
+  const [showSecurityCode, setShowSecurityCode] = useState(false)
 
   // Edição escolar: abas dentro do grupo-turma
   const [schoolGroup, setSchoolGroup] = useState<SchoolGroup | null>(null)
@@ -322,6 +343,39 @@ function MessagesPageContent() {
     }
   }, [isConnected, fetchMessages, fetchConversations])
 
+  // Estado das conversas privadas neste aparelho
+  useEffect(() => {
+    if (!currentUserId) return
+    getE2EEState().then((s) => setE2eeReady(s.ready)).catch(() => setE2eeReady(false))
+  }, [currentUserId])
+
+  // Decifrar localmente as mensagens 1:1 cifradas (histórico e tempo real)
+  const decryptedIdsRef = React.useRef(new Set<string>())
+  useEffect(() => {
+    const pending = messages.filter(
+      (m) => m.isEncrypted && m.encryptedContent && m.e2eeText && !decryptedIdsRef.current.has(m._id)
+    )
+    if (pending.length === 0) return
+    pending.forEach((m) => decryptedIdsRef.current.add(m._id))
+    Promise.all(
+      pending.map(async (m) => {
+        try {
+          const payload = await decryptTextMessage({
+            ciphertext: m.encryptedContent!,
+            keyForRecipient: m.e2eeText!.keyForRecipient,
+            keyForSender: m.e2eeText!.keyForSender,
+            senderId: m.sender._id,
+          })
+          return { ...m, content: payload.t, originalContent: payload.o }
+        } catch {
+          return { ...m, content: "🔒 Mensagem cifrada (sem chave neste aparelho)", originalContent: "" }
+        }
+      })
+    ).then((decrypted) => {
+      setMessages((prev) => prev.map((m) => decrypted.find((d) => d._id === m._id) || m))
+    })
+  }, [messages, setMessages])
+
   const translatingRef = React.useRef(false)
   useEffect(() => {
     if (!currentUserLanguage || messages.length === 0 || translatingRef.current) return
@@ -432,6 +486,56 @@ function MessagesPageContent() {
       return true
     }
     
+    // Conversa 1:1 cifrada: traduz neste aparelho e cifra antes de enviar.
+    // Só quando os dois lados têm chaves; caso contrário segue o fluxo normal.
+    const convForSend = conversations.find((c) => c._id === selectedConversation)
+    if (!image && content.trim() && convForSend && convForSend.type !== "group") {
+      const other = convForSend.participants.find((p) => p._id !== currentUserId)
+      if (other) {
+        // Opt-in: só cifra quem já ativou as conversas privadas neste
+        // aparelho; os restantes continuam no fluxo normal.
+        const state = await getE2EEState().catch(() => null)
+        if (!state?.ready) {
+          // segue para o envio normal abaixo
+        } else {
+        const [recipientPub, ownPub] = await Promise.all([
+          getRecipientPublicKey(other._id),
+          getOwnPublicKey(),
+        ])
+        if (recipientPub && ownPub) {
+          try {
+            const lang = other.preferredLanguage
+            const translated =
+              lang && lang !== "auto" ? await translateOnClient(content, lang) : content
+            const envelope = await encryptTextMessage(
+              encodeTextPayload(content, translated),
+              selectedConversation,
+              other._id,
+              recipientPub,
+              ownPub
+            )
+            const sentEncrypted = await sendMessage(
+              selectedConversation,
+              "",
+              undefined,
+              replyingTo?._id,
+              undefined,
+              envelope
+            )
+            if (sentEncrypted) {
+              addMessage(sentEncrypted)
+              setReplyingTo(null)
+              await fetchConversations()
+            }
+            return Boolean(sentEncrypted)
+          } catch (err) {
+            console.error("Falha ao cifrar a mensagem, a enviar sem cifragem:", err)
+          }
+        }
+        }
+      }
+    }
+
     const sent = await sendMessage(selectedConversation, content, image, replyingTo?._id, targetLang || currentUserLanguage || undefined)
     if (sent) {
       // Balão imediato para quem enviou: não espera o eco do socket.
@@ -445,6 +549,45 @@ function MessagesPageContent() {
       }
     }
     return Boolean(sent)
+  }
+
+  // Denúncia de conversa 1:1: as últimas 10 mensagens (já decifradas
+  // neste aparelho) são partilhadas voluntariamente com a moderação.
+  const handleReportConversation = async () => {
+    if (!selectedConversation || isGroupChat) return
+    const accepted = window.confirm(
+      "Denunciar esta conversa?\n\nAs últimas 10 mensagens serão partilhadas com a equipa da SocializeNow para análise. Nada mais será partilhado."
+    )
+    if (!accepted) return
+    const reason = window.prompt("Motivo da denúncia (ex.: assédio, spam, ameaças):")?.trim()
+    if (!reason) return
+
+    try {
+      const token = localStorage.getItem("token")
+      const snapshot = messages.slice(-10).map((m) => ({
+        messageId: m._id,
+        senderId: m.sender._id,
+        payload: m.isEncrypted
+          ? encodeTextPayload(m.originalContent || m.content || "", m.content || "")
+          : undefined,
+        content: m.originalContent || m.content || "",
+        createdAt: m.createdAt,
+        signature: m.signature,
+      }))
+      const res = await fetch(`/api/messages/${selectedConversation}/report`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ reason, messages: snapshot }),
+      })
+      const data = await res.json().catch(() => null)
+      if (res.ok) {
+        window.alert(data?.message || "Denúncia enviada.")
+      } else {
+        window.alert(data?.error || "Não foi possível enviar a denúncia.")
+      }
+    } catch {
+      window.alert("Erro de conexão ao denunciar.")
+    }
   }
 
   const handleTinaMention = async (content: string, conversationId: string) => {
@@ -620,6 +763,55 @@ function MessagesPageContent() {
   const selectedConv = isTinaChat ? tinaConversation : isSystemChat ? systemConversation : conversations.find(c => c._id === selectedConversation)
   const isGroupChat = !isTinaChat && selectedConv?.type === 'group'
 
+  // Código de segurança (TOFU): fixa a impressão digital das chaves do
+  // contacto neste aparelho; se o contacto trocar de chaves (novo
+  // telemóvel, reinstalação, perda do PIN), avisa nesta conversa.
+  useEffect(() => {
+    setSecurityNotice(null)
+    if (!selectedConversation || !currentUserId || isGroupChat || isTinaChat || isSystemChat) return
+    const other = selectedConv?.participants.find((p) => p._id !== currentUserId)
+    if (!other) return
+    let cancelled = false
+    getContactKeys(other._id)
+      .then(async (keys) => {
+        if (!keys || cancelled) return
+        const fp = await computeContactFingerprint(keys.publicKey, keys.signPublicKey || "")
+        if (cancelled) return
+        const pinned = getPinnedFingerprint(currentUserId, other._id)
+        if (pinned === fp.hash) return
+        if (hasSeenNotice(currentUserId, other._id, fp.hash)) {
+          pinFingerprint(currentUserId, other._id, fp.hash)
+          return
+        }
+        if (!pinned && !e2eeReady) {
+          // Quem nunca ativou conversas privadas fixa em silêncio
+          pinFingerprint(currentUserId, other._id, fp.hash)
+          return
+        }
+        setSecurityNotice({
+          kind: pinned ? "changed" : "activated",
+          contactId: other._id,
+          contactName: other.name || "este contacto",
+          code: fp.code,
+          hash: fp.hash,
+        })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedConversation, currentUserId, isGroupChat, e2eeReady])
+
+  const dismissSecurityNotice = () => {
+    if (securityNotice && currentUserId) {
+      pinFingerprint(currentUserId, securityNotice.contactId, securityNotice.hash)
+      markNoticeSeen(currentUserId, securityNotice.contactId, securityNotice.hash)
+    }
+    setShowSecurityCode(false)
+    setSecurityNotice(null)
+  }
+
   // ---------- Edição escolar ----------
   const selectedGroupId: string | null =
     isGroupChat && (selectedConv as any)?.groupId ? String((selectedConv as any).groupId) : null
@@ -745,6 +937,15 @@ function MessagesPageContent() {
                 Mensagens
               </h2>
               <div className="flex gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className={`h-9 w-9 p-0 rounded-full ${e2eeReady ? "text-emerald-500" : ""}`}
+                  title={e2eeReady ? "Conversas privadas ativas neste aparelho" : "Ativar conversas privadas"}
+                  onClick={() => setShowE2EESetup(true)}
+                >
+                  <Lock className="h-4 w-4" />
+                </Button>
                 <Dialog open={showCreateGroup} onOpenChange={setShowCreateGroup}>
                   <DialogTrigger asChild>
                     <Button size="sm" variant="ghost" className="h-9 w-9 p-0 rounded-full">
@@ -925,6 +1126,15 @@ function MessagesPageContent() {
                 }
               }}
               onInfo={isGroupChat ? () => setShowGroupInfo(true) : undefined}
+              onReportConversation={!isGroupChat && !isTinaChat && !isSystemChat ? handleReportConversation : undefined}
+              securityNoticeText={
+                securityNotice
+                  ? securityNotice.kind === "changed"
+                    ? `🔒 O código de segurança de ${securityNotice.contactName} mudou. Isto acontece normalmente quando ${securityNotice.contactName} muda de telemóvel ou reinstala a SocializeNow. Toca para verificar.`
+                    : `🔒 As mensagens nesta conversa são cifradas ponta-a-ponta. Toca para ver o código de segurança.`
+                  : null
+              }
+              onSecurityNoticeTap={() => setShowSecurityCode(true)}
               onBack={handleBackToList}
               isUserScrolling={isUserScrolling}
               shouldAutoScroll={shouldAutoScroll}
@@ -966,7 +1176,43 @@ function MessagesPageContent() {
         </div>
       </div>
 
+      {/* Código de segurança do contacto */}
+      <Dialog open={showSecurityCode && Boolean(securityNotice)} onOpenChange={(o) => !o && setShowSecurityCode(false)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {securityNotice?.kind === "changed" ? "Código de segurança mudou" : "Conversa cifrada"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              {securityNotice?.kind === "changed"
+                ? `O código de segurança de ${securityNotice.contactName} mudou. Normalmente acontece quando ${securityNotice.contactName} muda de telemóvel ou reinstala a SocializeNow. Se não esperavas isto, confirma o código abaixo com ${securityNotice.contactName} por outro meio (chamada, pessoalmente).`
+                : `As mensagens e chamadas nesta conversa são cifradas ponta-a-ponta. Para confirmar que ninguém está no meio, compara este código com o que aparece no telemóvel de ${securityNotice?.contactName}.`}
+            </p>
+            <div className="rounded-xl bg-muted p-3 text-center font-mono text-sm leading-relaxed tracking-wide">
+              {securityNotice?.code}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Se os códigos forem iguais nos dois telemóveis, a conversa está protegida.
+            </p>
+            <Button className="w-full" onClick={dismissSecurityNotice}>
+              Entendi
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* Modals */}
+      <E2EESetupDialog
+        open={showE2EESetup}
+        onClose={() => setShowE2EESetup(false)}
+        onReady={() => {
+          setE2eeReady(true)
+          decryptedIdsRef.current.clear()
+          if (selectedConversation) fetchMessages(selectedConversation)
+        }}
+      />
       <CreateGroupModal
         open={showCreateGroup}
         onOpenChange={setShowCreateGroup}

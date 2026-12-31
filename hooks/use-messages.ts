@@ -61,13 +61,34 @@ export function useMessages() {
     content: string,
     image?: File,
     replyToId?: string,
-    targetLang?: string 
+    targetLang?: string,
+    e2eeText?: {
+      ciphertext: string
+      keyForRecipient: string
+      keyForSender: string
+      recipientId: string
+      signature: string
+    }
   ): Promise<Message | null> => {
     try {
       const token = localStorage.getItem("token")
 
       let response: Response
-      if (image) {
+      if (e2eeText && !image) {
+        response = await fetch("/api/messages", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            conversationId,
+            content: "",
+            replyToId,
+            e2eeText
+          })
+        })
+      } else if (image) {
         const formData = new FormData()
         formData.append("conversationId", conversationId)
         formData.append("content", content)

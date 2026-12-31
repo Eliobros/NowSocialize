@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
 import { isAdminAuthorized } from "@/lib/adminAuth"
+import { sendPushToUser } from "@/lib/push/sendPushNotification"
 
 export async function PUT(
   request: NextRequest,
@@ -33,6 +34,12 @@ export async function PUT(
     if (report.status && report.status !== "pending") {
       return NextResponse.json({ error: "Esta denúncia já foi processada" }, { status: 409 })
     }
+    if (action === "remove_post" && report.type === "conversation") {
+      return NextResponse.json(
+        { error: "Denúncias de conversa não têm um post para remover; rejeite ou trate pelo perfil do utilizador." },
+        { status: 400 }
+      )
+    }
 
     const moderationReason = [report.reason, report.subreason].filter(Boolean).join(" — ")
 
@@ -50,6 +57,11 @@ export async function PUT(
             "Atualização da Moderação: Analisámos cuidadosamente a publicação denunciada e verificámos que ela não viola as diretrizes atuais da SocializeNow. Continuamos atentos para manter a comunidade segura.",
           read: false,
           createdAt: new Date(),
+        })
+        await sendPushToUser(String(report.reporter), {
+          title: "SocializeNow",
+          body: "Moderação SocializeNow: A sua denúncia foi analisada. Toque para ver a resposta.",
+          url: "/notifications",
         })
       }
       return NextResponse.json({ message: "Denúncia rejeitada e denunciante notificado." })
@@ -82,6 +94,11 @@ export async function PUT(
         read: false,
         createdAt: new Date(),
       })
+      await sendPushToUser(String(report.reporter), {
+        title: "SocializeNow",
+        body: "Moderação SocializeNow: A sua denúncia foi analisada e tomámos as medidas necessárias.",
+        url: "/notifications",
+      })
     }
     const authorId = report.reportedUser || post?.authorId
     if (authorId) {
@@ -92,6 +109,11 @@ export async function PUT(
         fullText: `Aviso da Moderação: A sua publicação foi removida por não cumprir as diretrizes da comunidade (Motivo: ${moderationReason}). Pedimos que mantenha um ambiente seguro e respeitoso para todos.`,
         read: false,
         createdAt: new Date(),
+      })
+      await sendPushToUser(String(authorId), {
+        title: "SocializeNow",
+        body: "Aviso da Moderação: Uma publicação sua foi removida por violar as diretrizes.",
+        url: "/notifications",
       })
     }
 

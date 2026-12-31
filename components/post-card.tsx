@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { AtSign, Copy, EyeOff, Flag, Globe, Heart, Link2, MessageCircle, Quote, Repeat2, Share, Share2, Send, UserMinus, X, MoreHorizontal, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { VerifiedBadge } from "@/components/verified-badge"
+import { RichText } from "@/components/RichText"
 import { toast } from "@/components/ui/use-toast"
 import { useState, useEffect, type ReactNode } from "react"
 
@@ -28,6 +29,13 @@ interface Post {
   likes: number
   likedByUser: boolean
   commentsCount: number
+  linkPreview?: {
+    url: string
+    hostname: string
+    title: string
+    description: string
+    image?: string | null
+  } | null
   sharedPost?: {
     _id: string
     content: string
@@ -108,6 +116,42 @@ function BottomSheet({
         </div>
       </div>
     </div>
+  )
+}
+
+function LinkPreviewCard({ preview }: { preview: NonNullable<Post["linkPreview"]> }) {
+  const [imageOk, setImageOk] = useState(true)
+  return (
+    <a
+      href={preview.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      className="mb-3 block overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+    >
+      {preview.image && imageOk && (
+        <img
+          src={preview.image}
+          alt=""
+          className="h-40 w-full object-cover"
+          onError={() => setImageOk(false)}
+        />
+      )}
+      <span className="block p-3">
+        <span className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-gray-400">
+          <Globe className="h-3 w-3" strokeWidth={2} />
+          {preview.hostname}
+        </span>
+        <span className="mt-0.5 line-clamp-2 text-sm font-semibold leading-snug text-gray-900 dark:text-zinc-50">
+          {preview.title}
+        </span>
+        {preview.description && (
+          <span className="mt-0.5 line-clamp-2 text-sm leading-snug text-gray-500 dark:text-zinc-400">
+            {preview.description}
+          </span>
+        )}
+      </span>
+    </a>
   )
 }
 
@@ -442,20 +486,6 @@ export function PostCard({ post, currentUserId, onPostDeleted, onPostHidden }: P
     }
   }
 
-  const renderMentions = (text: string) => {
-    const parts = text.split(/(@\w+)/g)
-    return parts.map((part, i) => {
-      if (part.startsWith("@")) {
-        return (
-          <Link key={i} href={`/search?q=${part.slice(1)}`} className="text-blue-600 font-semibold hover:underline">
-            {part}
-          </Link>
-        )
-      }
-      return part
-    })
-  }
-
   if (hidden) return null
 
   return (
@@ -527,7 +557,9 @@ export function PostCard({ post, currentUserId, onPostDeleted, onPostHidden }: P
         </div>
       </CardHeader>
       <CardContent className="p-0">
-        {post.content && <p className="mb-3 whitespace-pre-wrap break-words overflow-wrap-anywhere">{renderMentions(post.content)}</p>}
+        {post.content && <p className="mb-3 whitespace-pre-wrap break-words overflow-wrap-anywhere"><RichText text={post.content} /></p>}
+
+        {post.linkPreview && <LinkPreviewCard preview={post.linkPreview} />}
 
         {post.image && (
           <div className="mb-3">
@@ -556,7 +588,7 @@ export function PostCard({ post, currentUserId, onPostDeleted, onPostHidden }: P
                 <span className="shrink-0 text-xs text-gray-400">{formatDate(post.sharedPost.createdAt)}</span>
               </div>
               {post.sharedPost.content && (
-                <p className="text-sm whitespace-pre-wrap break-words mb-2">{post.sharedPost.content}</p>
+                <p className="text-sm whitespace-pre-wrap break-words mb-2"><RichText text={post.sharedPost.content} /></p>
               )}
               {post.sharedPost.image && (
                 <img src={post.sharedPost.image} alt="Shared post" className="w-full max-h-60 object-cover rounded-md" />
@@ -626,7 +658,7 @@ export function PostCard({ post, currentUserId, onPostDeleted, onPostHidden }: P
                           <strong className="text-sm font-semibold text-gray-900 dark:text-zinc-50">{c.author.name}</strong>
                           {c.author.username && <span className="text-xs text-gray-400">@{c.author.username}</span>}
                         </div>
-                        <p className="mt-0.5 text-sm leading-snug text-gray-800 dark:text-zinc-200">{renderMentions(c.content)}</p>
+                        <p className="mt-0.5 text-sm leading-snug text-gray-800 dark:text-zinc-200"><RichText text={c.content} /></p>
                         <button
                           type="button"
                           className="mt-1 text-xs font-medium text-gray-500 hover:text-gray-800 dark:hover:text-zinc-100"
@@ -652,7 +684,7 @@ export function PostCard({ post, currentUserId, onPostDeleted, onPostHidden }: P
                                 <strong className="text-sm font-semibold text-gray-900 dark:text-zinc-50">{reply.author.name}</strong>
                                 {reply.author.username && <span className="text-xs text-gray-400">@{reply.author.username}</span>}
                               </div>
-                              <p className="mt-0.5 text-sm leading-snug text-gray-800 dark:text-zinc-200">{renderMentions(reply.content)}</p>
+                              <p className="mt-0.5 text-sm leading-snug text-gray-800 dark:text-zinc-200"><RichText text={reply.content} /></p>
                               <button
                                 type="button"
                                 className="mt-1 text-xs font-medium text-gray-500 hover:text-gray-800 dark:hover:text-zinc-100"

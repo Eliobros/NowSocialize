@@ -8,6 +8,7 @@ import { Loader2, Bell, Heart, MessageCircle, UserPlus, CheckCheck, Share2, AtSi
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { io } from "socket.io-client"
+import { PushEnableBanner } from "@/components/push-enable-banner"
 
 interface Notification {
   _id: string
@@ -263,6 +264,8 @@ export default function NotificationsPage() {
             </button>
           )}
         </div>
+
+        <PushEnableBanner />
 
         {error && (
           <div className="px-4 pt-4">

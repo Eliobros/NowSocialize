@@ -5,6 +5,7 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Navbar } from "@/components/navbar"
 import { PostCard } from "@/components/post-card"
+import { RichText } from "@/components/RichText"
 import { Card, CardContent } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Loader2, ArrowLeft, Send, X } from "lucide-react"
@@ -158,20 +159,6 @@ export default function PostPageClient({ postId }: { postId: string }) {
     }
   }
 
-  const renderMentions = (text: string) => {
-    const parts = text.split(/(@\w+)/g)
-    return parts.map((part, i) => {
-      if (part.startsWith("@")) {
-        return (
-          <Link key={i} href={`/search?q=${part.slice(1)}`} className="text-blue-600 font-semibold hover:underline">
-            {part}
-          </Link>
-        )
-      }
-      return part
-    })
-  }
-
   const getInitials = (name: string) => {
     return (name || "?")
       .split(" ")
@@ -275,7 +262,7 @@ export default function PostPageClient({ postId }: { postId: string }) {
                           <strong className="text-sm font-semibold">{c.author.name}</strong>
                           {c.author.username && <span className="text-xs text-gray-400">@{c.author.username}</span>}
                         </div>
-                        <p className="mt-0.5 text-sm leading-snug">{renderMentions(c.content)}</p>
+                        <p className="mt-0.5 text-sm leading-snug"><RichText text={c.content} /></p>
                         <button
                           type="button"
                           className="mt-1 text-xs font-medium text-gray-500 hover:text-gray-800 dark:hover:text-zinc-100"
@@ -301,7 +288,7 @@ export default function PostPageClient({ postId }: { postId: string }) {
                                 <strong className="text-sm font-semibold">{reply.author.name}</strong>
                                 {reply.author.username && <span className="text-xs text-gray-400">@{reply.author.username}</span>}
                               </div>
-                              <p className="mt-0.5 text-sm leading-snug">{renderMentions(reply.content)}</p>
+                              <p className="mt-0.5 text-sm leading-snug"><RichText text={reply.content} /></p>
                               <button
                                 type="button"
                                 className="mt-1 text-xs font-medium text-gray-500 hover:text-gray-800 dark:hover:text-zinc-100"

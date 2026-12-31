@@ -5,10 +5,10 @@ let vapidConfigured = false
 
 function ensureVapid(): boolean {
   if (vapidConfigured) return true
-  const publicKey = process.env.VAPID_PUBLIC_KEY
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || process.env.VAPID_PUBLIC_KEY
   const privateKey = process.env.VAPID_PRIVATE_KEY
   if (!publicKey || !privateKey) {
-    console.warn("Push: VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY não configuradas, push ignorado")
+    console.warn("Push: NEXT_PUBLIC_VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY não configuradas, push ignorado")
     return false
   }
   webpush.setVapidDetails(

@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
     const reports = await db
       .collection("reports")
       .aggregate([
-        { $match: { type: "post" } },
+        { $match: { type: { $in: ["post", "conversation"] } } },
         { $sort: { createdAt: -1 } },
         { $limit: 100 },
         {
@@ -51,6 +51,8 @@ export async function GET(request: NextRequest) {
             details: 1,
             status: 1,
             createdAt: 1,
+            type: 1,
+            messages: 1,
             "post._id": 1,
             "post.content": 1,
             "post.image": 1,
@@ -73,7 +75,7 @@ export async function GET(request: NextRequest) {
 
     // Contador real de pendentes (não limitado à página de 100 itens)
     const pendingCount = await db.collection("reports").countDocuments({
-      type: "post",
+      type: { $in: ["post", "conversation"] },
       $or: [{ status: "pending" }, { status: { $exists: false } }],
     })
 
@@ -81,6 +83,8 @@ export async function GET(request: NextRequest) {
       pendingCount,
       reports: reports.map((r: any) => ({
         _id: String(r._id),
+        type: r.type || "post",
+        conversationMessages: Array.isArray(r.messages) ? r.messages : null,
         reason: r.reason,
         subreason: r.subreason || "",
         details: r.details || "",

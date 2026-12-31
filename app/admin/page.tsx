@@ -51,6 +51,8 @@ interface VerifyRequest {
 
 interface PostReport {
   _id: string
+  type?: string
+  conversationMessages?: { senderId: string; content: string; createdAt: string; verified: boolean }[] | null
   reason: string
   subreason?: string
   details?: string
@@ -783,7 +785,32 @@ body: JSON.stringify({ userId: manualBadgeUserId, badgeType: manualBadgeType }),
                           </p>
                         </div>
                       )}
-                      {report.post ? (
+                      {report.conversationMessages ? (
+                        <div className="space-y-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Mensagens partilhadas por quem denunciou (conversa cifrada)
+                          </p>
+                          {report.conversationMessages.map((m, i) => (
+                            <div key={i} className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                              <p className="whitespace-pre-wrap break-words text-sm">{m.content}</p>
+                              <p className="mt-1 text-[11px] text-gray-400">
+                                {m.senderId === report.author?._id ? report.author?.name : report.reporter?.name} • {formatDateSafe(m.createdAt)} •{" "}
+                                {m.verified ? (
+                                  <span className="font-medium text-emerald-600">assinatura verificada</span>
+                                ) : (
+                                  <span className="font-medium text-amber-600">sem assinatura válida</span>
+                                )}
+                              </p>
+                            </div>
+                          ))}
+                          {report.status === "pending" && (
+                            <Button variant="outline" className="w-full py-2.5 text-sm" onClick={() => handleReport(report._id, "reject")}>
+                              <CheckCircle className="mr-2 h-4 w-4" />
+                              Rejeitar denúncia
+                            </Button>
+                          )}
+                        </div>
+                      ) : report.post ? (
                         <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
                           <p className="text-sm whitespace-pre-wrap break-words">{report.post.content || "Post com imagem"}</p>
                           {report.post.image && (

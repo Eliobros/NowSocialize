@@ -69,6 +69,7 @@ export async function GET(
       _id: post._id.toString(),
       content: post.content,
       image: post.image,
+      linkPreview: post.linkPreview || null,
       author: {
         _id: author._id.toString(),
         name: author.name,

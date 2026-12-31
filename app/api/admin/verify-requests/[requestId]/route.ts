@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
 import { isAdminAuthorized } from "@/lib/adminAuth"
+import { sendPushToUser } from "@/lib/push/sendPushNotification"
 
 export async function PUT(
   request: NextRequest,
@@ -63,6 +64,12 @@ export async function PUT(
       message,
       read: false,
       createdAt: new Date(),
+    })
+
+    await sendPushToUser(String(verifyRequest.userId), {
+      title: "SocializeNow",
+      body: message,
+      url: "/profile",
     })
 
     await systemMessages.insertOne({

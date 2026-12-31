@@ -50,6 +50,7 @@ export async function POST(request: NextRequest) {
     let content = ""
     let imageUrl: string | null = null
     let replyToId: string | null = null
+    let e2eeText: any = null
 
     if (contentType.includes("multipart/form-data")) {
       const formData: any = await request.formData()
@@ -85,12 +86,13 @@ export async function POST(request: NextRequest) {
       content = body.content || ""
       imageUrl = body.imageUrl || null
       replyToId = body.replyToId || null
+      e2eeText = body.e2eeText || null
     }
 
     if (!conversationId) {
       return NextResponse.json({ error: "ID da conversa é obrigatório" }, { status: 400 })
     }
-    if (!content.trim() && !imageUrl) {
+    if (!content.trim() && !imageUrl && !e2eeText?.ciphertext) {
       return NextResponse.json({ error: "Conteúdo ou imagem é obrigatório" }, { status: 400 })
     }
 
@@ -126,11 +128,26 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const originalText = content.trim()
+    // Conversa direta: o remetente tem de ser participante
+    const isEncryptedText = Boolean(e2eeText?.ciphertext) && conversation.type !== "group"
+    if (e2eeText && conversation.type === "group") {
+      return NextResponse.json({ error: "Cifragem só está disponível em conversas 1:1" }, { status: 400 })
+    }
+    if (conversation.type !== "group") {
+      const isParticipant = (conversation.participants || []).some(
+        (p: any) => p.toString() === String(user.userId)
+      )
+      if (!isParticipant) {
+        return NextResponse.json({ error: "Você não é participante desta conversa" }, { status: 403 })
+      }
+    }
+
+    const originalText = isEncryptedText ? "" : content.trim()
     let finalContent = originalText
 
-    // 2. Lógica de Tradução (Apenas para chats privados)
-    if (conversation.type !== "group" && originalText) {
+    // 2. Lógica de Tradução (Apenas para chats privados NÃO cifrados;
+    // nas cifradas, a tradução já foi feita no aparelho de quem enviou)
+    if (!isEncryptedText && conversation.type !== "group" && originalText) {
       const receiverId = conversation.participants.find(
         (p: any) => p.toString() !== user.userId
       )
@@ -156,6 +173,20 @@ export async function POST(request: NextRequest) {
       createdAt: new Date(),
     }
 
+    if (isEncryptedText) {
+      // O servidor guarda apenas o texto cifrado e as chaves embrulhadas
+      messageData.content = ""
+      messageData.originalContent = ""
+      messageData.encryptedContent = String(e2eeText.ciphertext)
+      messageData.e2eeText = {
+        keyForRecipient: String(e2eeText.keyForRecipient || ""),
+        keyForSender: String(e2eeText.keyForSender || ""),
+        recipientId: String(e2eeText.recipientId || ""),
+      }
+      messageData.signature = String(e2eeText.signature || "")
+      messageData.isEncrypted = true
+    }
+
     if (replyToId && ObjectId.isValid(replyToId)) {
       messageData.replyToId = new ObjectId(replyToId)
     }
@@ -168,7 +199,7 @@ export async function POST(request: NextRequest) {
       {
         $set: {
           lastMessage: {
-            content: finalContent || (imageUrl ? "📷 Imagem" : ""),
+            content: isEncryptedText ? "🔒 Mensagem cifrada" : finalContent || (imageUrl ? "📷 Imagem" : ""),
             sender: new ObjectId(user.userId),
             createdAt: new Date()
           },
@@ -193,6 +224,16 @@ export async function POST(request: NextRequest) {
       },
       originalContent: originalText,
       image: imageUrl,
+      // Mensagens cifradas: o socket transporta só o envelope cifrado,
+      // idêntico para os dois lados (cada aparelho decifra localmente)
+      ...(isEncryptedText
+        ? {
+            isEncrypted: true,
+            encryptedContent: messageData.encryptedContent,
+            e2eeText: messageData.e2eeText,
+            signature: messageData.signature,
+          }
+        : {}),
       // O GET retorna replyTo como objeto completo (via $lookup);
       // aqui enviamos sem replyTo para o payload em tempo real ser seguro.
       createdAt: messageData.createdAt.toISOString(),
@@ -208,7 +249,7 @@ export async function POST(request: NextRequest) {
     await emitNewMessage({
       conversationId,
       senderId: user.userId,
-      message: { ...basePayload, content: finalContent },
+      message: isEncryptedText ? senderMessage : { ...basePayload, content: finalContent },
       senderMessage,
     })
 

@@ -21,6 +21,14 @@ export interface PostDocument {
 
   // Moderação automática (lib/moderation/moderatePost.ts)
   // Ausente em posts antigos = tratado como "approved" nas queries.
+  linkPreview?: {
+    url: string
+    hostname: string
+    title: string
+    description: string
+    image: string | null
+  }
+
   moderationStatus?: ModerationStatus // default lógico: 'approved'
   moderationReason?: string
   moderationCategory?: string

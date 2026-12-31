@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { action, recipientId, conversationKey, publicKey, privateKey } = await req.json()
+    const { action, recipientId, conversationKey, publicKey, privateKey, signPublicKey, pinBackup, phraseBackup } = await req.json()
 
     const client = await clientPromise
     const db = client.db("socializenow")
@@ -47,6 +47,7 @@ export async function POST(req: NextRequest) {
             $set: {
               userId: new ObjectId(userId),
               publicKey: publicKey,
+              ...(signPublicKey ? { signPublicKey } : {}),
               updatedAt: new Date(),
             },
             $setOnInsert: {
@@ -60,6 +61,38 @@ export async function POST(req: NextRequest) {
           success: true,
           message: "Chaves armazenadas com sucesso"
         })
+
+      case "store_backup":
+        // Backup da chave privada CIFRADO no cliente (PIN e/ou frase).
+        // O servidor guarda os blobs sem conseguir lê-los.
+        if (!pinBackup?.data && !phraseBackup?.data) {
+          return NextResponse.json({ error: "Backup vazio." }, { status: 400 })
+        }
+        await encryptionKeysCollection.updateOne(
+          { userId: new ObjectId(userId) },
+          {
+            $set: {
+              ...(pinBackup?.data ? { pinBackup } : {}),
+              ...(phraseBackup?.data ? { phraseBackup } : {}),
+              updatedAt: new Date(),
+            },
+          },
+          { upsert: true }
+        )
+        return NextResponse.json({ success: true, message: "Backup guardado" })
+
+      case "get_backup": {
+        // Só o próprio utilizador recebe os blobs cifrados dele
+        const mine = await encryptionKeysCollection.findOne({ userId: new ObjectId(userId) })
+        if (!mine?.pinBackup && !mine?.phraseBackup) {
+          return NextResponse.json({ error: "Sem backup neste servidor." }, { status: 404 })
+        }
+        return NextResponse.json({
+          success: true,
+          pinBackup: mine.pinBackup || null,
+          phraseBackup: mine.phraseBackup || null,
+        })
+      }
 
       case "get_public_key":
         // Obter chave pública de outro usuário
@@ -78,6 +111,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           success: true,
           publicKey: recipientKeys.publicKey,
+          signPublicKey: recipientKeys.signPublicKey || null,
         })
 
       case "get_private_key":
@@ -144,6 +178,8 @@ export async function GET(req: NextRequest) {
       success: true,
       hasKeys: true,
       publicKey: userKeys.publicKey,
+      signPublicKey: userKeys.signPublicKey || null,
+      hasBackup: Boolean(userKeys.pinBackup || userKeys.phraseBackup),
       createdAt: userKeys.createdAt,
       updatedAt: userKeys.updatedAt,
     })
