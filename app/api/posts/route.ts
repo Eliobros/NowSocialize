@@ -114,6 +114,18 @@ export async function GET(request: NextRequest) {
           },
         },
         {
+          // Página do post original partilhado (quando existir): o bloco
+          // interno mostra a página, nunca os dados pessoais do dono
+          $lookup: {
+            from: "pages",
+            let: { sharedPageId: { $arrayElemAt: ["$sharedPostData.pageId", 0] } },
+            pipeline: [
+              { $match: { $expr: { $eq: ["$_id", "$$sharedPageId"] } } },
+            ],
+            as: "sharedPostPage",
+          },
+        },
+        {
           $addFields: {
             likedByUser: { $gt: [{ $size: "$userLiked" }, 0] },
             commentsCount: { $size: "$comments" },
@@ -167,15 +179,31 @@ export async function GET(request: NextRequest) {
                   createdAt: { $arrayElemAt: ["$sharedPostData.createdAt", 0] },
                   author: {
                     $cond: {
-                      if: { $gt: [{ $size: "$sharedPostAuthor" }, 0] },
+                      if: { $gt: [{ $size: "$sharedPostPage" }, 0] },
                       then: {
-                        _id: { $arrayElemAt: ["$sharedPostAuthor._id", 0] },
-                        name: { $arrayElemAt: ["$sharedPostAuthor.name", 0] },
-                        avatar: { $arrayElemAt: ["$sharedPostAuthor.avatar", 0] },
-                        isVerified: { $arrayElemAt: ["$sharedPostAuthor.isVerified", 0] },
-                        badgeType: { $arrayElemAt: ["$sharedPostAuthor.badgeType", 0] },
+                        _id: { $arrayElemAt: ["$sharedPostPage._id", 0] },
+                        name: { $arrayElemAt: ["$sharedPostPage.name", 0] },
+                        avatar: { $arrayElemAt: ["$sharedPostPage.avatar", 0] },
+                        isVerified: { $arrayElemAt: ["$sharedPostPage.isVerified", 0] },
+                        badgeType: { $arrayElemAt: ["$sharedPostPage.badgeType", 0] },
+                        pageCustomUrl: { $arrayElemAt: ["$sharedPostPage.customUrl", 0] },
+                        isPage: true,
                       },
-                      else: null,
+                      else: {
+                        $cond: {
+                          if: { $gt: [{ $size: "$sharedPostAuthor" }, 0] },
+                          then: {
+                            _id: { $arrayElemAt: ["$sharedPostAuthor._id", 0] },
+                            name: { $arrayElemAt: ["$sharedPostAuthor.name", 0] },
+                            avatar: { $arrayElemAt: ["$sharedPostAuthor.avatar", 0] },
+                            isVerified: { $arrayElemAt: ["$sharedPostAuthor.isVerified", 0] },
+                            badgeType: { $arrayElemAt: ["$sharedPostAuthor.badgeType", 0] },
+                            pageCustomUrl: null,
+                            isPage: false,
+                          },
+                          else: null,
+                        },
+                      },
                     },
                   },
                 },

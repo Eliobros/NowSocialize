@@ -31,6 +31,8 @@ export function Navbar({ variant = "default" }: { variant?: "default" | "immersi
   const [user, setUser] = useState<UserData | null>(null)
   const [loadingUser, setLoadingUser] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [unreadNotifications, setUnreadNotifications] = useState(0)
+  const [unreadMessages, setUnreadMessages] = useState(0)
 
   useEffect(() => {
     const fetchUserData = async () => {
@@ -57,6 +59,41 @@ export function Navbar({ variant = "default" }: { variant?: "default" | "immersi
     }
     fetchUserData()
   }, [])
+
+  // Mini badges: notificações e mensagens não lidas (carga inicial,
+  // a cada navegação e polling de 30s)
+  useEffect(() => {
+    if (!user) return
+    let cancelled = false
+    const loadCounts = async () => {
+      try {
+        const token = localStorage.getItem("token")
+        if (!token) return
+        const headers = { Authorization: `Bearer ${token}` }
+        const [notifRes, msgRes] = await Promise.all([
+          fetch("/api/notifications/unread-count", { headers }),
+          fetch("/api/messages/unread-count", { headers }),
+        ])
+        if (cancelled) return
+        if (notifRes.ok) {
+          const d = await notifRes.json()
+          setUnreadNotifications(Number(d.count) || 0)
+        }
+        if (msgRes.ok) {
+          const d = await msgRes.json()
+          setUnreadMessages(Number(d.count) || 0)
+        }
+      } catch {
+        // badges são complementares: falha silenciosa
+      }
+    }
+    loadCounts()
+    const timer = setInterval(loadCounts, 30000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [user, pathname])
 
   const getInitials = (name: string) => {
     return name
@@ -85,6 +122,15 @@ export function Navbar({ variant = "default" }: { variant?: "default" | "immersi
   ]
 
   const isCreateActive = pathname === "/reels" || pathname?.startsWith("/live")
+
+  const formatBadge = (n: number) => (n > 99 ? "99+" : String(n))
+
+  const CountBadge = ({ count }: { count: number }) =>
+    count > 0 ? (
+      <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold leading-none text-white ring-2 ring-background">
+        {formatBadge(count)}
+      </span>
+    ) : null
 
   const isBottomActive = (item: NavItem) => {
     if (item.isCreate) return isCreateActive
@@ -152,10 +198,11 @@ export function Navbar({ variant = "default" }: { variant?: "default" | "immersi
             )}
             
             {/* Link direto para mensagens no mobile */}
-            <Link href="/messages" className="md:hidden" aria-label="Mensagens">
+            <Link href="/messages" className="relative md:hidden" aria-label="Mensagens">
               <Button variant="ghost" size="icon" className={immersive ? "text-white drop-shadow-lg hover:bg-white/10 hover:text-white" : pathname === "/messages" ? "text-blue-600" : ""}>
                 <MessageSquare className="h-6 w-6" strokeWidth={2} />
               </Button>
+              <CountBadge count={unreadMessages} />
             </Link>
 
             {/* Menu hambúrguer apenas no desktop */}
@@ -174,7 +221,10 @@ export function Navbar({ variant = "default" }: { variant?: "default" | "immersi
                       pathname === "/messages" ? "text-primary" : "text-muted-foreground"
                     }`}
                   >
-                    <MessageSquare className="h-6 w-6" strokeWidth={2} />
+                    <span className="relative inline-flex">
+                      <MessageSquare className="h-6 w-6" strokeWidth={2} />
+                      <CountBadge count={unreadMessages} />
+                    </span>
                     Mensagens
                   </Link>
                   <Button
@@ -228,7 +278,10 @@ export function Navbar({ variant = "default" }: { variant?: "default" | "immersi
                       : "text-gray-500 hover:text-blue-600"
                 }`}
               >
-                <item.icon className={immersive ? "h-5 w-5" : "h-4 w-4"} strokeWidth={2} />
+                <span className="relative inline-flex">
+                  <item.icon className={immersive ? "h-5 w-5" : "h-4 w-4"} strokeWidth={2} />
+                  {item.href === "/notifications" && <CountBadge count={unreadNotifications} />}
+                </span>
                 <span className="mt-0.5 text-[10px]">{item.label}</span>
               </Link>
             )

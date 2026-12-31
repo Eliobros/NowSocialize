@@ -34,7 +34,12 @@ export async function GET(request: NextRequest) {
     const userPosts = await posts
       .aggregate([
         {
-          $match: { authorId: new ObjectId(user.userId) },
+          // Perfil pessoal: sem posts originais de página (pageId),
+          // mantendo pessoais e recompartilhamentos do perfil
+          $match: {
+            authorId: new ObjectId(user.userId),
+            $or: [{ pageId: { $exists: false } }, { pageId: null }],
+          },
         },
         {
           $lookup: {

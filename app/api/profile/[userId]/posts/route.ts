@@ -46,6 +46,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         {
           $match: {
             authorId: targetUserId,
+            // Perfil pessoal: sem posts originais de página (pageId),
+            // mantendo pessoais e recompartilhamentos do perfil
+            $or: [{ pageId: { $exists: false } }, { pageId: null }],
             ...(isOwnProfile
               ? {}
               : { moderationStatus: { $nin: ["flagged", "rejected"] } }),

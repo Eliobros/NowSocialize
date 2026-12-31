@@ -51,6 +51,8 @@ interface Post {
       avatar?: string
       isVerified?: boolean
       badgeType?: string
+      pageCustomUrl?: string | null
+      isPage?: boolean
     }
   }
   sharesCount?: number
@@ -615,7 +617,14 @@ export function PostCard({ post, currentUserId, onPostDeleted, onPostHidden }: P
                   )}
                   <AvatarFallback className="text-[10px]">{getInitials(post.sharedPost.author?.name || "U")}</AvatarFallback>
                 </Avatar>
-                <Link href={`/profile/${post.sharedPost.author?._id}`} className="flex min-w-0 items-center gap-1 text-sm font-semibold hover:text-blue-600">
+                <Link
+                  href={
+                    post.sharedPost.author?.isPage
+                      ? `/page/${post.sharedPost.author.pageCustomUrl || post.sharedPost.author._id}`
+                      : `/profile/${post.sharedPost.author?._id}`
+                  }
+                  className="flex min-w-0 items-center gap-1 text-sm font-semibold hover:text-blue-600"
+                >
                   <span className="truncate">{post.sharedPost.author?.name}</span>
                   {post.sharedPost.author?.isVerified && <VerifiedBadge type={(post.sharedPost.author.badgeType as any) || "verificado"} size={14} />}
                 </Link>
