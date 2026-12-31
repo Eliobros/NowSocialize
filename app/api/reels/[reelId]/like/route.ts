@@ -26,11 +26,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: "Token inválido" }, { status: 401 })
     }
 
+    const { reelId } = await params
+
     const client = await clientPromise
     const db = client.db("socializenow")
     const reelsCollection = db.collection("reels")
 
-    const reel = await reelsCollection.findOne({ _id: new ObjectId(params.reelId) })
+    const reel = await reelsCollection.findOne({ _id: new ObjectId(reelId) })
     if (!reel) {
       return NextResponse.json({ error: "Reel não encontrado" }, { status: 404 })
     }
@@ -40,18 +42,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (userLiked) {
       // Remove like
       await reelsCollection.updateOne(
-        { _id: new ObjectId(params.reelId) },
-        { $pull: { likes: new ObjectId(user.userId) } },
+        { _id: new ObjectId(reelId) },
+        { $pull: { likes: new ObjectId(user.userId) } } as any,
       )
     } else {
       // Adiciona like
       await reelsCollection.updateOne(
-        { _id: new ObjectId(params.reelId) },
+        { _id: new ObjectId(reelId) },
         { $addToSet: { likes: new ObjectId(user.userId) } },
       )
     }
 
-    const updatedReel = await reelsCollection.findOne({ _id: new ObjectId(params.reelId) })
+    const updatedReel = await reelsCollection.findOne({ _id: new ObjectId(reelId) })
 
     return NextResponse.json({
       liked: !userLiked,

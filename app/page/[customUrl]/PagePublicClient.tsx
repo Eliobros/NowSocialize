@@ -59,6 +59,7 @@ export function PagePublicClient({ slug }: { slug: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [followBusy, setFollowBusy] = useState(false)
+  const [publicHost, setPublicHost] = useState("socializenow-rho.vercel.app")
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [showReportDialog, setShowReportDialog] = useState(false)
   const [reportReason, setReportReason] = useState("")
@@ -70,6 +71,7 @@ export function PagePublicClient({ slug }: { slug: string }) {
   useEffect(() => {
     const load = async () => {
       try {
+        setPublicHost(window.location.host)
         const token = localStorage.getItem("token")
         setIsAuthenticated(Boolean(token))
         const res = await fetch(`/api/pages/public/${encodeURIComponent(slug)}`, {
@@ -205,7 +207,7 @@ export function PagePublicClient({ slug }: { slug: string }) {
             {page.isVerified && <VerifiedBadge type="empresa" size={18} />}
           </h1>
           <p className="text-xs text-gray-500">
-            {page.customUrl ? `socializenow.com/page/${page.customUrl}` : page.category}
+            {page.customUrl ? `${publicHost}/page/${page.customUrl}` : page.category}
             {page.category && page.customUrl ? ` • ${page.category}` : ""}
           </p>
           {page.description && (

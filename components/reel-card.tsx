@@ -4,7 +4,8 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Heart, MessageCircle, Share, Volume2, VolumeX, X } from "lucide-react"
+import { Heart, Loader2, MessageCircle, Send, Share, Volume2, VolumeX, X } from "lucide-react"
+import { RichText } from "@/components/RichText"
 import Link from "next/link"
 import { VerifiedBadge } from "@/components/verified-badge"
 import { useState, useRef, useEffect } from "react"
@@ -48,6 +49,11 @@ export function ReelCard({ reel, onReelViewed, isActive = false }: ReelCardProps
   const [showProfileModal, setShowProfileModal] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const [showCommentsModal, setShowCommentsModal] = useState(false)
+  const [commentsCount, setCommentsCount] = useState(reel.commentsCount || 0)
+  const [comments, setComments] = useState<any[]>([])
+  const [commentsLoading, setCommentsLoading] = useState(false)
+  const [commentText, setCommentText] = useState("")
+  const [isCommenting, setIsCommenting] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
 
   // Controlar reprodução baseado no isActive
@@ -126,6 +132,11 @@ export function ReelCard({ reel, onReelViewed, isActive = false }: ReelCardProps
   const handleLike = async () => {
     if (isLiking) return
 
+    // Atualização otimista: coração e contador mudam já
+    const previousLiked = liked
+    const previousCount = likeCount
+    setLiked(!previousLiked)
+    setLikeCount(previousLiked ? Math.max(0, previousCount - 1) : previousCount + 1)
     setIsLiking(true)
     try {
       const token = localStorage.getItem("token")
@@ -140,11 +151,55 @@ export function ReelCard({ reel, onReelViewed, isActive = false }: ReelCardProps
         const data = await response.json()
         setLiked(data.liked)
         setLikeCount(data.likes)
+      } else {
+        setLiked(previousLiked)
+        setLikeCount(previousCount)
       }
     } catch (error) {
       console.error("Error liking reel:", error)
+      setLiked(previousLiked)
+      setLikeCount(previousCount)
     } finally {
       setIsLiking(false)
+    }
+  }
+
+  const fetchReelComments = async () => {
+    setCommentsLoading(true)
+    try {
+      const token = localStorage.getItem("token")
+      const res = await fetch(`/api/reels/${reel._id}/comments`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const data = await res.json().catch(() => null)
+      if (res.ok) setComments(data.comments || [])
+    } catch {
+      // lista fica vazia
+    } finally {
+      setCommentsLoading(false)
+    }
+  }
+
+  const handleSendComment = async () => {
+    const text = commentText.trim()
+    if (!text || isCommenting) return
+    setIsCommenting(true)
+    try {
+      const token = localStorage.getItem("token")
+      const res = await fetch(`/api/reels/${reel._id}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ content: text }),
+      })
+      if (res.ok) {
+        setCommentText("")
+        setCommentsCount((c) => c + 1)
+        await fetchReelComments()
+      }
+    } catch (error) {
+      console.error("Error commenting reel:", error)
+    } finally {
+      setIsCommenting(false)
     }
   }
 
@@ -272,10 +327,13 @@ export function ReelCard({ reel, onReelViewed, isActive = false }: ReelCardProps
             variant="ghost"
             size="icon"
             className="flex flex-col items-center justify-center gap-0.5 text-white hover:text-blue-300 bg-black/30 hover:bg-black/50 rounded-full h-12 w-12 drop-shadow-lg"
-            onClick={() => setShowCommentsModal(true)}
+            onClick={() => {
+              setShowCommentsModal(true)
+              fetchReelComments()
+            }}
           >
             <MessageCircle className="h-6 w-6" strokeWidth={2} />
-            <span className="text-xs font-semibold">{reel.commentsCount}</span>
+            <span className="text-xs font-semibold">{commentsCount}</span>
           </Button>
           <Button
             variant="ghost"
@@ -337,26 +395,84 @@ export function ReelCard({ reel, onReelViewed, isActive = false }: ReelCardProps
         </DialogContent>
       </Dialog>
 
-      {/* Modal de Comentários */}
+      {/* Comentários do reel: bottom sheet no mobile, centrado no desktop */}
       <Dialog open={showCommentsModal} onOpenChange={setShowCommentsModal}>
-        <DialogContent className="max-w-md mx-auto bg-white rounded-lg max-h-[80vh] overflow-hidden">
-          <DialogHeader className="flex flex-row items-center justify-between">
-            <DialogTitle>Comentários</DialogTitle>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setShowCommentsModal(false)}
-              className="h-6 w-6 rounded-full"
-            >
-              <X className="h-4 w-4" strokeWidth={2} />
-            </Button>
-          </DialogHeader>
-          <div className="flex flex-col gap-4 p-4 max-h-96 overflow-y-auto">
-            <div className="text-center text-gray-500">
-              <MessageCircle className="h-12 w-12 mx-auto mb-2 text-gray-300" strokeWidth={2} />
-              <p>Funcionalidade de comentários será implementada em breve!</p>
-              <p className="text-sm mt-2">Por enquanto você pode curtir e compartilhar este reel.</p>
+        <DialogContent className="fixed inset-x-0 bottom-0 top-auto flex max-h-[80dvh] w-full max-w-full translate-y-0 flex-col rounded-t-2xl bg-white p-0 sm:inset-0 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-2xl">
+          <DialogHeader className="border-b border-gray-100 p-3">
+            <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-gray-300 sm:hidden" />
+            <div className="flex items-center justify-between">
+              <span className="w-6" />
+              <DialogTitle className="text-base font-semibold">Comentários</DialogTitle>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowCommentsModal(false)}
+                className="h-6 w-6 rounded-full"
+              >
+                <X className="h-4 w-4" strokeWidth={2} />
+              </Button>
             </div>
+          </DialogHeader>
+          <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3">
+            {commentsLoading ? (
+              <div className="flex justify-center py-6">
+                <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+              </div>
+            ) : comments.length === 0 ? (
+              <div className="py-6 text-center text-gray-500">
+                <MessageCircle className="mx-auto mb-2 h-10 w-10 text-gray-300" strokeWidth={2} />
+                <p className="text-sm">Ainda não há comentários. Sê o primeiro!</p>
+              </div>
+            ) : (
+              comments.map((c: any) => (
+                <div key={c._id} className="flex items-start gap-2.5">
+                  <Avatar className="h-8 w-8 shrink-0 border border-gray-200">
+                    <AvatarImage src={c.author.avatar || "/placeholder.svg"} className="object-cover" />
+                    <AvatarFallback className="bg-blue-600 text-white">{(c.author.name || "?")[0]}</AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm">
+                      <span className="font-semibold text-gray-900">{c.author.name}</span>{" "}
+                      <span className="text-xs text-gray-400">@{c.author.username}</span>
+                    </p>
+                    <p className="mt-0.5 text-sm leading-snug text-gray-800">
+                      <RichText text={c.content} />
+                    </p>
+                    {(c.replies || []).map((r: any) => (
+                      <div key={r._id} className="ml-4 mt-2 flex items-start gap-2">
+                        <Avatar className="h-6 w-6 shrink-0 border border-gray-200">
+                          <AvatarImage src={r.author.avatar || "/placeholder.svg"} className="object-cover" />
+                          <AvatarFallback className="bg-blue-600 text-white">{(r.author.name || "?")[0]}</AvatarFallback>
+                        </Avatar>
+                        <p className="text-sm">
+                          <span className="font-semibold text-gray-900">{r.author.name}</span>{" "}
+                          <span className="leading-snug text-gray-800">{r.content}</span>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="flex items-center gap-2 border-t border-gray-100 bg-white p-3">
+            <input
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleSendComment()
+              }}
+              placeholder="Escreva seu comentário..."
+              className="flex-1 rounded-full bg-gray-100 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <Button
+              size="icon"
+              className="h-10 w-10 shrink-0 rounded-full"
+              onClick={handleSendComment}
+              disabled={isCommenting || !commentText.trim()}
+            >
+              {isCommenting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" strokeWidth={2} />}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

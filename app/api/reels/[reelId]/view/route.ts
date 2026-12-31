@@ -26,6 +26,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: "Token inválido" }, { status: 401 })
     }
 
+    const { reelId } = await params
+
     const client = await clientPromise
     const db = client.db("socializenow")
     const reelsCollection = db.collection("reels")
@@ -33,7 +35,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // Adicionar visualização se ainda não visualizou
     await reelsCollection.updateOne(
       {
-        _id: new ObjectId(params.reelId),
+        _id: new ObjectId(reelId),
         views: { $ne: new ObjectId(user.userId) },
       },
       {

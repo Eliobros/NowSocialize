@@ -80,6 +80,7 @@ interface DiscoverPage {
 
 export default function PagesPage() {
   const [activeTab, setActiveTab] = useState("descobrir")
+  const [publicHost, setPublicHost] = useState("socializenow-rho.vercel.app")
   const [pages, setPages] = useState<Page[]>([])
   const [discoverPages, setDiscoverPages] = useState<DiscoverPage[]>([])
   const [followBusyIds, setFollowBusyIds] = useState<Set<string>>(new Set())
@@ -148,6 +149,10 @@ export default function PagesPage() {
     setAvatarPreview("")
     setCoverPreview("")
   }
+
+  useEffect(() => {
+    setPublicHost(window.location.host)
+  }, [])
 
   useEffect(() => {
     const token = localStorage.getItem("token")
@@ -393,7 +398,7 @@ export default function PagesPage() {
                 Criar Página
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="w-[calc(100vw-2rem)] max-w-2xl overflow-x-hidden">
               <DialogHeader>
                 <DialogTitle>Criar Nova Página</DialogTitle>
               </DialogHeader>
@@ -436,8 +441,8 @@ export default function PagesPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
+                <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="min-w-0">
                     <Label htmlFor="pageAvatar">Foto da página (avatar)</Label>
                     <div className="mt-1.5 flex items-center gap-3">
                       <Avatar className="h-12 w-12 shrink-0 border border-gray-200">
@@ -448,7 +453,7 @@ export default function PagesPage() {
                         id="pageAvatar"
                         type="file"
                         accept="image/*"
-                        className="text-xs"
+                        className="w-full min-w-0 text-xs"
                         onChange={(e) => handleImagePick("avatar", e.target.files?.[0] || null)}
                       />
                     </div>
@@ -463,7 +468,7 @@ export default function PagesPage() {
                         id="pageCover"
                         type="file"
                         accept="image/*"
-                        className="text-xs"
+                        className="w-full min-w-0 text-xs"
                         onChange={(e) => handleImagePick("cover", e.target.files?.[0] || null)}
                       />
                     </div>
@@ -479,7 +484,7 @@ export default function PagesPage() {
                     placeholder="minha-pagina-legal"
                   />
                   <p className="text-sm text-muted-foreground mt-1">
-                    Sua página ficará em: socializenow.com/page/{formData.customUrl || "url-personalizada"}
+                    Sua página ficará em: {publicHost}/page/{formData.customUrl || "url-personalizada"}
                   </p>
                 </div>
 
@@ -715,7 +720,7 @@ export default function PagesPage() {
 
         {/* Edit Dialog */}
         <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="w-[calc(100vw-2rem)] max-w-2xl overflow-x-hidden">
             <DialogHeader>
               <DialogTitle>Editar Página</DialogTitle>
             </DialogHeader>
@@ -756,8 +761,8 @@ export default function PagesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
+              <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="min-w-0">
                   <Label htmlFor="editPageAvatar">Foto da página (avatar)</Label>
                   <div className="mt-1.5 flex items-center gap-3">
                     <Avatar className="h-12 w-12 shrink-0 border border-gray-200">
@@ -768,7 +773,7 @@ export default function PagesPage() {
                       id="editPageAvatar"
                       type="file"
                       accept="image/*"
-                      className="text-xs"
+                      className="w-full min-w-0 text-xs"
                       onChange={(e) => handleImagePick("avatar", e.target.files?.[0] || null)}
                     />
                   </div>
@@ -783,7 +788,7 @@ export default function PagesPage() {
                       id="editPageCover"
                       type="file"
                       accept="image/*"
-                      className="text-xs"
+                      className="w-full min-w-0 text-xs"
                       onChange={(e) => handleImagePick("cover", e.target.files?.[0] || null)}
                     />
                   </div>

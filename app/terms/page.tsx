@@ -121,8 +121,8 @@ export default function TermsPage() {
             Estes Termos são regidos pelas leis do Brasil. Fica eleito o foro do domicílio do
             usuário para dirimir controvérsias, ressalvadas as hipóteses legais de competência
             diversa. Dúvidas e solicitações:{" "}
-            <a href="mailto:contato@socializenow.topaziocoin.online" className="text-blue-600 hover:underline">
-              contato@socializenow.topaziocoin.online
+            <a href="mailto:contato@socializenow-rho.vercel.app" className="text-blue-600 hover:underline">
+              contato@socializenow-rho.vercel.app
             </a>
           </p>
         </Section>

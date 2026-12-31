@@ -5,6 +5,7 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Navbar } from "@/components/navbar"
 import { PostCard } from "@/components/post-card"
+import { RichText } from "@/components/RichText"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -217,7 +218,11 @@ export default function ProfilePageClient({ params }: { params: { userId: string
               {profile.isVerified && <VerifiedBadge type={(profile.badgeType as any) || "verificado"} size={18} />}
             </h1>
             {profile.username && <p className="text-xs text-gray-500">@{profile.username}</p>}
-            {profile.bio && <p className="text-sm text-gray-700 dark:text-zinc-300 mt-1.5 max-w-md mx-auto">{profile.bio}</p>}
+            {profile.bio && (
+              <p className="text-sm text-gray-700 dark:text-zinc-300 mt-1.5 max-w-md mx-auto whitespace-pre-line break-words">
+                <RichText text={profile.bio} />
+              </p>
+            )}
 
             <div className="flex items-center justify-center gap-6 py-3 text-xs text-gray-600 dark:text-zinc-400">
               <span><span className="text-sm font-bold text-gray-900 dark:text-zinc-50">{profile.postsCount}</span> Posts</span>

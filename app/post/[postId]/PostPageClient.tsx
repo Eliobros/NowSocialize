@@ -52,6 +52,7 @@ export default function PostPageClient({ postId }: { postId: string }) {
   const [comment, setComment] = useState("")
   const [isCommenting, setIsCommenting] = useState(false)
   const [replyingTo, setReplyingTo] = useState<PostComment | null>(null)
+  const [highlightedCommentId, setHighlightedCommentId] = useState<string | null>(null)
   const router = useRouter()
 
   useEffect(() => {
@@ -64,6 +65,22 @@ export default function PostPageClient({ postId }: { postId: string }) {
     fetchCurrentUser()
     fetchComments()
   }, [postId, router])
+
+  // Vindo de uma notificação de menção (?comment=<id>): rola até ao
+  // comentário e destaca-o durante alguns segundos
+  useEffect(() => {
+    if (comments.length === 0) return
+    const targetId = new URLSearchParams(window.location.search).get("comment")
+    if (!targetId) return
+    const timer = setTimeout(() => {
+      const el = document.getElementById(`comment-${targetId}`)
+      if (!el) return
+      el.scrollIntoView({ behavior: "smooth", block: "center" })
+      setHighlightedCommentId(targetId)
+      setTimeout(() => setHighlightedCommentId(null), 3500)
+    }, 150)
+    return () => clearTimeout(timer)
+  }, [comments])
 
   const fetchCurrentUser = async () => {
     try {
@@ -249,7 +266,15 @@ export default function PostPageClient({ postId }: { postId: string }) {
               comments
                 .filter((c) => !c.parentCommentId)
                 .map((c) => (
-                  <div key={c._id}>
+                  <div
+                    key={c._id}
+                    id={`comment-${c._id}`}
+                    className={
+                      highlightedCommentId === c._id
+                        ? "rounded-xl bg-amber-50 p-2 ring-2 ring-amber-300 transition-colors dark:bg-amber-950/40"
+                        : "rounded-xl p-2 transition-colors"
+                    }
+                  >
                     <div className="flex items-start gap-2.5">
                       <Avatar className="h-8 w-8 shrink-0 rounded-full border border-gray-200">
                         {c.author.avatar ? (
@@ -275,7 +300,15 @@ export default function PostPageClient({ postId }: { postId: string }) {
                     {comments
                       .filter((r) => r.parentCommentId === c._id)
                       .map((reply) => (
-                        <div key={reply._id} className="ml-10 mt-3 border-l-2 border-gray-100 pl-3 dark:border-zinc-800">
+                        <div
+                          key={reply._id}
+                          id={`comment-${reply._id}`}
+                          className={`ml-10 mt-3 border-l-2 border-gray-100 pl-3 dark:border-zinc-800 ${
+                            highlightedCommentId === reply._id
+                              ? "rounded-xl bg-amber-50 p-2 ring-2 ring-amber-300 transition-colors dark:bg-amber-950/40"
+                              : ""
+                          }`}
+                        >
                           <div className="flex items-start gap-2.5">
                             <Avatar className="h-6 w-6 shrink-0 rounded-full border border-gray-200">
                               {reply.author.avatar ? (

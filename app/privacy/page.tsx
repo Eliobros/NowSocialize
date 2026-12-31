@@ -129,8 +129,8 @@ export default function PrivacyPage() {
         <Section title="10. Contato">
           <p>
             Dúvidas sobre privacidade ou solicitações sobre seus dados:{" "}
-            <a href="mailto:contato@socializenow.topaziocoin.online" className="text-blue-600 hover:underline">
-              contato@socializenow.topaziocoin.online
+            <a href="mailto:contato@socializenow-rho.vercel.app" className="text-blue-600 hover:underline">
+              contato@socializenow-rho.vercel.app
             </a>
           </p>
         </Section>

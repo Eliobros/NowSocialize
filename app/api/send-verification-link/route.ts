@@ -1,5 +1,6 @@
 import clientPromise from '@/lib/mongodb'
 import jwt from 'jsonwebtoken'
+import { getBaseUrlFromHeaders } from "@/lib/base-url"
 
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecretkey' // Mude para variável ambiente
 
@@ -23,7 +24,7 @@ export async function POST(req: Request) {
   )
 
   // Construir link de verificação
-  const verificationLink = `https://socializenow.topaziocoin.online/api/verify-email?token=${token}`
+  const verificationLink = `${getBaseUrlFromHeaders(req.headers)}/api/verify-email?token=${token}`
 
   // TODO: Enviar email com link usando Brevo (ou outro serviço)
   // Exemplo básico usando fetch (ajuste o HTML para o link)

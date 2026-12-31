@@ -416,6 +416,21 @@ export function PostCard({ post, currentUserId, onPostDeleted, onPostHidden }: P
       alert("Erro ao tentar compartilhar o link.")
     }
 
+    // Regista a partilha externa no contador real (atómico no servidor)
+    try {
+      const token = localStorage.getItem("token")
+      const res = await fetch(`/api/posts/${post._id}/share-count`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.ok) {
+        const data = await res.json()
+        if (typeof data.sharesCount === "number") setShareCount(data.sharesCount)
+      }
+    } catch {
+      // o contador atualiza no próximo carregamento
+    }
+
     setShowExternalShareDialog(false)
   }
 

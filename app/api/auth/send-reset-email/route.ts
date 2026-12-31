@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken"
+import { getBaseUrlFromHeaders } from "@/lib/base-url"
 
 export const maxDuration = 30
 
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
   const token = jwt.sign({ email }, jwtSecret, { expiresIn: "15m" })
 
   // 2. Montar conteúdo do e-mail
-  const resetLink = `https://socializenow.topaziocoin.online/reset-password?token=${token}`
+  const resetLink = `${getBaseUrlFromHeaders(req.headers)}/reset-password?token=${token}`
 
   const htmlContent = `<!DOCTYPE html>
 <html>

@@ -156,7 +156,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           type: "mention",
           message: `${currentUser.name} mencionou você em um comentário`,
           postId: new ObjectId(postId),
-          targetUrl: `/post/${postId}`,
+          targetUrl: `/post/${postId}?comment=${result.insertedId.toString()}`,
         })
       }
     }

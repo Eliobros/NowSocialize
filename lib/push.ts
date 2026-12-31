@@ -12,7 +12,7 @@ function ensureVapid(): boolean {
     return false
   }
   webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT || "mailto:contato@socializenow.topaziocoin.online",
+    process.env.VAPID_SUBJECT || "mailto:contato@socializenow-rho.vercel.app",
     publicKey,
     privateKey
   )
