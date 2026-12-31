@@ -18,9 +18,11 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
-import { Copy, Check, Eye, EyeOff, Loader2, Play, Square } from "lucide-react"
+import { Copy, Check, Eye, EyeOff, Loader2, Play, Square, Video, MonitorUp } from "lucide-react"
 import { toast } from "@/components/ui/use-toast"
 import type { LiveStatus } from "@/components/live/types"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { BrowserPublisher } from "@/components/live/browser-publisher"
 
 const RTMP_URL = process.env.NEXT_PUBLIC_LIVE_RTMP_URL || ""
 
@@ -28,13 +30,20 @@ interface StreamerPanelProps {
   liveId: string
   status: LiveStatus
   onStatusChange: (status: LiveStatus) => void
+  initialMethod?: "browser" | "obs" | null
 }
 
-export function StreamerPanel({ liveId, status, onStatusChange }: StreamerPanelProps) {
+export function StreamerPanel({ liveId, status, onStatusChange, initialMethod = null }: StreamerPanelProps) {
   const [streamKey, setStreamKey] = useState<string | null>(null)
   const [showKey, setShowKey] = useState(false)
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState<"start" | "end" | null>(null)
+  const [method, setMethod] = useState<"browser" | "obs" | null>(initialMethod)
+  const [showChoice, setShowChoice] = useState(false)
+
+  useEffect(() => {
+    if (initialMethod) setMethod(initialMethod)
+  }, [initialMethod])
 
   useEffect(() => {
     const fetchKey = async () => {
@@ -124,6 +133,36 @@ export function StreamerPanel({ liveId, status, onStatusChange }: StreamerPanelP
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        {status === "waiting" && !method && (
+          <Button onClick={() => setShowChoice(true)} className="w-full bg-red-600 hover:bg-red-700">
+            <Play className="mr-2 h-4 w-4" />
+            Entrar ao vivo
+          </Button>
+        )}
+
+        {method === "browser" && status !== "ended" && (
+          <BrowserPublisher
+            streamKey={streamKey}
+            onPublished={() => {
+              onStatusChange("live")
+              fetch(`/api/live/${liveId}/start`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+              }).catch(() => {})
+            }}
+            onStopped={() => {
+              fetch(`/api/live/${liveId}/end`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+              })
+                .then(() => onStatusChange("ended"))
+                .catch(() => {})
+            }}
+          />
+        )}
+
+        {method === "obs" && (
+        <>
         <div className="flex flex-col gap-2">
           <Label>Servidor RTMP (OBS → Personalizado)</Label>
           <div className="flex gap-2">
@@ -157,12 +196,21 @@ export function StreamerPanel({ liveId, status, onStatusChange }: StreamerPanelP
           </div>
         </div>
 
+        </>
+        )}
+
+        {method === "browser" && status !== "ended" && (
+          <Button variant="ghost" size="sm" onClick={() => setMethod(null)}>
+            Mudar forma de transmissão
+          </Button>
+        )}
+
         {status !== "ended" && (
           <div className="flex gap-2">
-            {status === "waiting" && (
+            {status === "waiting" && method === "obs" && (
               <Button onClick={handleStart} disabled={busy !== null} className="flex-1">
                 {busy === "start" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
-                Entrar ao vivo (manual)
+                Já liguei o OBS — entrar ao vivo
               </Button>
             )}
             <AlertDialog>
@@ -189,8 +237,50 @@ export function StreamerPanel({ liveId, status, onStatusChange }: StreamerPanelP
         )}
 
         <p className="text-xs text-muted-foreground">
-          Normalmente o início e o fim são automáticos quando ligas/desligas o OBS. Usa estes botões só se precisares.
+          Com OBS, o início e o fim costumam ser automáticos. Com a câmera do browser, controla tudo aqui neste painel.
         </p>
+
+        <Dialog open={showChoice} onOpenChange={setShowChoice}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Como queres transmitir?</DialogTitle>
+            </DialogHeader>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMethod("browser")
+                  setShowChoice(false)
+                }}
+                className="flex items-start gap-3 rounded-xl border border-border p-4 text-left transition hover:bg-muted"
+              >
+                <Video className="mt-0.5 h-6 w-6 shrink-0 text-red-500" />
+                <span>
+                  <span className="block text-sm font-semibold">Câmera agora (sem programas)</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Usa a câmera e o microfone deste telemóvel/computador, direto no browser.
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMethod("obs")
+                  setShowChoice(false)
+                }}
+                className="flex items-start gap-3 rounded-xl border border-border p-4 text-left transition hover:bg-muted"
+              >
+                <MonitorUp className="mt-0.5 h-6 w-6 shrink-0 text-primary" />
+                <span>
+                  <span className="block text-sm font-semibold">Software de transmissão (OBS)</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Usa o servidor RTMP e a chave de transmissão no OBS ou noutro programa.
+                  </span>
+                </span>
+              </button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </CardContent>
     </Card>
   )

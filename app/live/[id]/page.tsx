@@ -30,6 +30,13 @@ export default function LiveWatchPage() {
   const [currentUserId, setCurrentUserId] = useState("")
   const [joined, setJoined] = useState(false)
   const [joinError, setJoinError] = useState("")
+  const [initialMethod, setInitialMethod] = useState<"browser" | "obs" | null>(null)
+
+  useEffect(() => {
+    const transmit = new URLSearchParams(window.location.search).get("transmit")
+    if (transmit === "camera") setInitialMethod("browser")
+    else if (transmit === "obs") setInitialMethod("obs")
+  }, [])
   const [viewersCount, setViewersCount] = useState(0)
   const [messages, setMessages] = useState<LiveChatMessage[]>([])
 
@@ -285,6 +292,7 @@ export default function LiveWatchPage() {
               <StreamerPanel
                 liveId={liveId}
                 status={live.status}
+                initialMethod={initialMethod}
                 onStatusChange={(status) => {
                   setLive((prev) => (prev ? { ...prev, status } : prev))
                   if (status === "ended") setViewersCount(0)

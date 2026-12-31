@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import { Copy, Check, Eye, EyeOff, Loader2, Radio } from "lucide-react"
+import { Copy, Check, Eye, EyeOff, Loader2, Radio, Video, MonitorUp } from "lucide-react"
 import { toast } from "@/components/ui/use-toast"
 
 const RTMP_URL = process.env.NEXT_PUBLIC_LIVE_RTMP_URL || ""
@@ -29,6 +29,7 @@ export function CreateLiveDialog({ open, onOpenChange, onLiveCreated }: CreateLi
   const [liveId, setLiveId] = useState<string | null>(null)
   const [showKey, setShowKey] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [method, setMethod] = useState<"browser" | "obs" | null>(null)
 
   const reset = () => {
     setTitle("")
@@ -39,6 +40,7 @@ export function CreateLiveDialog({ open, onOpenChange, onLiveCreated }: CreateLi
     setLiveId(null)
     setShowKey(false)
     setCopied(false)
+    setMethod(null)
   }
 
   const handleClose = (next: boolean) => {
@@ -110,7 +112,40 @@ export function CreateLiveDialog({ open, onOpenChange, onLiveCreated }: CreateLi
           </DialogTitle>
         </DialogHeader>
 
-        {!streamKey ? (
+        {streamKey && !method ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm font-medium">Como queres transmitir?</p>
+            <button
+              type="button"
+              onClick={() => liveId && router.push(`/live/${liveId}?transmit=camera`)}
+              className="flex items-start gap-3 rounded-xl border border-border p-4 text-left transition hover:bg-muted"
+            >
+              <Video className="mt-0.5 h-6 w-6 shrink-0 text-red-500" />
+              <span>
+                <span className="block text-sm font-semibold">Câmera agora (sem programas)</span>
+                <span className="block text-xs text-muted-foreground">
+                  Usa a câmera e o microfone deste aparelho, direto no browser.
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMethod("obs")}
+              className="flex items-start gap-3 rounded-xl border border-border p-4 text-left transition hover:bg-muted"
+            >
+              <MonitorUp className="mt-0.5 h-6 w-6 shrink-0 text-primary" />
+              <span>
+                <span className="block text-sm font-semibold">Software de transmissão (OBS)</span>
+                <span className="block text-xs text-muted-foreground">
+                  Mostra o servidor RTMP e a chave para configurares no OBS.
+                </span>
+              </span>
+            </button>
+            <Button variant="ghost" onClick={() => handleClose(false)}>
+              Decidir depois
+            </Button>
+          </div>
+        ) : !streamKey ? (
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor="live-title">Título</Label>
