@@ -34,7 +34,53 @@ export async function GET(request: NextRequest) {
 
     const userId = new ObjectId(user.userId);
 
-    const userPages = await pages.find({ 
+    // Descobrir: páginas públicas ativas da plataforma (sem as próprias),
+    // ordenadas por seguidores e depois pelas mais recentes
+    if (request.nextUrl.searchParams.get("discover") === "1") {
+      const viewerId = String(user.userId)
+      const discovered = await pages
+        .aggregate([
+          {
+            $match: {
+              isDeleted: { $ne: true },
+              isPublic: { $ne: false },
+              moderationStatus: { $nin: ["rejected"] },
+              ownerId: { $ne: userId },
+            },
+          },
+          { $addFields: { followersCountReal: { $size: { $ifNull: ["$followers", []] } } } },
+          { $sort: { followersCountReal: -1, createdAt: -1 } },
+          { $limit: 30 },
+          {
+            $project: {
+              name: 1,
+              description: 1,
+              category: 1,
+              customUrl: 1,
+              avatar: 1,
+              coverImage: 1,
+              isVerified: 1,
+              followers: 1,
+              followersCount: "$followersCountReal",
+              createdAt: 1,
+            },
+          },
+        ])
+        .toArray()
+
+      return NextResponse.json({
+        pages: discovered.map((p: any) => ({
+          ...p,
+          _id: String(p._id),
+          followersCount: Array.isArray(p.followers) ? p.followers.length : 0,
+          isFollowing: Array.isArray(p.followers)
+            ? p.followers.some((f: any) => String(f) === viewerId)
+            : false,
+        })),
+      })
+    }
+
+    const userPages = await pages.find({
       ownerId: userId,
       isDeleted: { $ne: true }
     }).sort({ createdAt: -1 }).toArray();

@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Loader2, Edit, MessageSquare, Settings, Shield, Camera, Menu, LogOut, Palette, Award, GraduationCap, Info } from "lucide-react"
+import { Loader2, Edit, MessageSquare, Settings, Shield, Camera, Menu, LogOut, Palette, Award, GraduationCap, Info, Flag } from "lucide-react"
 import { VerifiedBadge } from "@/components/verified-badge"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 
@@ -46,6 +46,7 @@ interface Post {
 }
 
 export default function ProfilePage() {
+  const [menuOpen, setMenuOpen] = useState(false)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [posts, setPosts] = useState<Post[]>([])
   const [loading, setLoading] = useState(true)
@@ -455,7 +456,7 @@ const insertBioMention = (username: string) => {
             </button>
             <input ref={coverInputRef} type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
             <div className="absolute top-3 right-3">
-              <Sheet>
+              <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
                 <SheetTrigger asChild>
                   <button
                     type="button"
@@ -471,6 +472,17 @@ const insertBioMention = (username: string) => {
                     <Button variant="ghost" className="justify-start gap-3" onClick={() => router.push("/messages")}>
                       <GraduationCap className="h-5 w-5" />
                       Edição Escolar
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="justify-start gap-3"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        router.push("/pages")
+                      }}
+                    >
+                      <Flag className="h-5 w-5" />
+                      Páginas
                     </Button>
                     <Button variant="ghost" className="justify-start gap-3" onClick={() => router.push("/settings")}>
                       <Award className="h-5 w-5" />

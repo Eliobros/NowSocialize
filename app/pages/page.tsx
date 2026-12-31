@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
+import { toast } from "@/components/ui/use-toast"
 import { Navbar } from "@/components/navbar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -64,8 +66,23 @@ const CATEGORIES = [
   "Outros"
 ]
 
+interface DiscoverPage {
+  _id: string
+  name: string
+  description: string
+  category: string
+  customUrl?: string | null
+  avatar?: string
+  isVerified?: boolean
+  followersCount?: number
+  isFollowing?: boolean
+}
+
 export default function PagesPage() {
+  const [activeTab, setActiveTab] = useState("descobrir")
   const [pages, setPages] = useState<Page[]>([])
+  const [discoverPages, setDiscoverPages] = useState<DiscoverPage[]>([])
+  const [followBusyIds, setFollowBusyIds] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
@@ -138,10 +155,62 @@ export default function PagesPage() {
       router.push("/login")
       return
     }
-    fetchPages()
+    ;(async () => {
+      const mine = await fetchPages()
+      // Abertura inteligente: com páginas próprias abre em "Minhas Páginas",
+      // sem nenhuma abre em "Descobrir"
+      setActiveTab(mine > 0 ? "my-pages" : "descobrir")
+    })()
+    fetchDiscoverPages()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router])
 
-  const fetchPages = async () => {
+  const fetchDiscoverPages = async () => {
+    try {
+      const token = localStorage.getItem("token")
+      const res = await fetch("/api/pages?discover=1", {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const data = await res.json().catch(() => null)
+      if (res.ok) setDiscoverPages(data.pages || [])
+    } catch {
+      // descobrir é complementar: falha silenciosa
+    }
+  }
+
+  const handleDiscoverFollow = async (page: DiscoverPage) => {
+    const token = localStorage.getItem("token")
+    if (!token) return
+    setFollowBusyIds((prev) => new Set(prev).add(page._id))
+    try {
+      const res = await fetch(`/api/pages/${page._id}/follow`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        toast({ title: data?.error || "Não foi possível atualizar", variant: "destructive" })
+        return
+      }
+      setDiscoverPages((prev) =>
+        prev.map((p) =>
+          p._id === page._id
+            ? { ...p, isFollowing: data.following, followersCount: data.followersCount }
+            : p
+        )
+      )
+    } catch {
+      toast({ title: "Erro de conexão", variant: "destructive" })
+    } finally {
+      setFollowBusyIds((prev) => {
+        const next = new Set(prev)
+        next.delete(page._id)
+        return next
+      })
+    }
+  }
+
+  const fetchPages = async (): Promise<number> => {
     try {
       const token = localStorage.getItem("token")
       const response = await fetch("/api/pages", {
@@ -153,11 +222,13 @@ export default function PagesPage() {
       if (response.ok) {
         const data = await response.json()
         setPages(data.pages)
-      } else {
-        setError("Erro ao carregar páginas")
+        return Array.isArray(data.pages) ? data.pages.length : 0
       }
+      setError("Erro ao carregar páginas")
+      return 0
     } catch (error) {
       setError("Erro de conexão")
+      return 0
     } finally {
       setLoading(false)
     }
@@ -312,8 +383,8 @@ export default function PagesPage() {
       <div className="container mx-auto px-4 py-8 max-w-6xl">
         <div className="flex justify-between items-center mb-8">
           <div>
-            <h1 className="text-3xl font-bold">Minhas Páginas</h1>
-            <p className="text-muted-foreground mt-2">Gerencie suas páginas e comunidades</p>
+            <h1 className="text-3xl font-bold">Páginas</h1>
+            <p className="text-muted-foreground mt-2">Descobre páginas e gere as tuas comunidades</p>
           </div>
           <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
             <DialogTrigger asChild>
@@ -444,10 +515,10 @@ export default function PagesPage() {
           </Alert>
         )}
 
-        <Tabs defaultValue="my-pages" className="mb-6">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="mb-6">
           <TabsList className="w-full grid grid-cols-2">
-            <TabsTrigger value="my-pages">Minhas Páginas</TabsTrigger>
             <TabsTrigger value="discover">Descobrir</TabsTrigger>
+            <TabsTrigger value="my-pages">Minhas Páginas</TabsTrigger>
           </TabsList>
 
           <TabsContent value="my-pages">
@@ -486,6 +557,27 @@ export default function PagesPage() {
                             <p className="text-sm text-muted-foreground">{page.category}</p>
                           </div>
                         </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 gap-1.5 px-2 text-xs"
+                            onClick={() => router.push(`/page/${page.customUrl || page._id}`)}
+                            title="Abrir perfil público"
+                          >
+                            <Eye className="h-4 w-4" />
+                            <span className="hidden sm:inline">Ver página</span>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 gap-1.5 px-2 text-xs"
+                            onClick={() => openEditDialog(page)}
+                            title="Editar página"
+                          >
+                            <Edit className="h-4 w-4" />
+                            <span className="hidden sm:inline">Editar</span>
+                          </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
@@ -493,7 +585,7 @@ export default function PagesPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => router.push(`/page/${page._id}`)}>
+                            <DropdownMenuItem onClick={() => router.push(`/page/${page.customUrl || page._id}`)}>
                               <Eye className="h-4 w-4 mr-2" />
                               Ver Página
                             </DropdownMenuItem>
@@ -501,7 +593,7 @@ export default function PagesPage() {
                               <Edit className="h-4 w-4 mr-2" />
                               Editar
                             </DropdownMenuItem>
-                            <DropdownMenuItem 
+                            <DropdownMenuItem
                               onClick={() => openDeleteDialog(page)}
                               className="text-red-600 focus:text-red-600"
                             >
@@ -510,6 +602,7 @@ export default function PagesPage() {
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
+                        </div>
                       </div>
                     </CardHeader>
                     <CardContent className="pt-0">
@@ -557,25 +650,65 @@ export default function PagesPage() {
           </TabsContent>
 
           <TabsContent value="discover">
-            <div className="space-y-6">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="relative flex-1">
-                  <SearchIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input placeholder="Buscar páginas..." className="pl-10" />
-                </div>
-              </div>
-
-              <div className="grid gap-4">
+            <div className="space-y-3">
+              {discoverPages.length === 0 ? (
                 <Card className="border-dashed">
-                  <CardContent className="text-center py-12">
-                    <TrendingUp className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                    <h3 className="text-lg font-semibold mb-2 text-foreground">Páginas Populares</h3>
-                    <p className="text-muted-foreground text-sm">
-                      Em breve você poderá descobrir páginas incríveis de outros criadores!
+                  <CardContent className="py-12 text-center">
+                    <TrendingUp className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
+                    <h3 className="mb-2 text-lg font-semibold text-foreground">Ainda não há páginas para descobrir</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Sê a primeira pessoa a criar uma página na SocializeNow.
                     </p>
                   </CardContent>
                 </Card>
-              </div>
+              ) : (
+                discoverPages.map((page) => (
+                  <Card key={page._id}>
+                    <CardHeader className="pb-2">
+                      <div className="flex items-center gap-3">
+                        <Link href={`/page/${page.customUrl || page._id}`} className="shrink-0">
+                          <Avatar className="h-12 w-12 border border-gray-200">
+                            <AvatarImage src={page.avatar} className="object-cover" />
+                            <AvatarFallback className="bg-indigo-600 text-white">
+                              {page.name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)}
+                            </AvatarFallback>
+                          </Avatar>
+                        </Link>
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            href={`/page/${page.customUrl || page._id}`}
+                            className="block truncate font-semibold hover:text-blue-600"
+                          >
+                            {page.name}
+                            {page.isVerified && <span className="ml-1 text-blue-500">✓</span>}
+                          </Link>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {page.category} • {page.followersCount || 0} seguidores
+                          </p>
+                          {page.description && (
+                            <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{page.description}</p>
+                          )}
+                        </div>
+                        <Button
+                          size="sm"
+                          variant={page.isFollowing ? "outline" : "default"}
+                          className="shrink-0 rounded-full px-4 text-xs font-semibold"
+                          disabled={followBusyIds.has(page._id)}
+                          onClick={() => handleDiscoverFollow(page)}
+                        >
+                          {followBusyIds.has(page._id) ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : page.isFollowing ? (
+                            "Seguindo"
+                          ) : (
+                            "Seguir"
+                          )}
+                        </Button>
+                      </div>
+                    </CardHeader>
+                  </Card>
+                ))
+              )}
             </div>
           </TabsContent>
         </Tabs>
