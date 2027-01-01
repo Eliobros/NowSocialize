@@ -15,8 +15,12 @@ sudo chmod 600 /usr/local/etc/mediamtx/live.env
 sudo nano /usr/local/etc/mediamtx/live.env   # preencher (ver abaixo)
 ```
 
-Pré-requisitos no host: `ffmpeg` instalado (`ffmpeg -version`) e o app
-SocializeNow a correr na mesma máquina (o auth é em `127.0.0.1:3002`).
+Pré-requisitos no host: `ffmpeg` instalado (`ffmpeg -version`). O app
+SocializeNow corre na Vercel: o auth (`authHTTPAddress`) e os webhooks
+(`API_BASE_URL` no `live.env`) apontam para
+`https://socializenow-rho.vercel.app`. Não apontar para `127.0.0.1:3002`:
+nessa porta responde o socket server, que devolve 404 e o MediaMTX recusa
+a publicação com `failed to authenticate ... code 404`.
 
 ## Sincronizar segredos (3 valores, 2 ficheiros)
 
@@ -58,6 +62,29 @@ location /public/ {
 
 (O `.m3u8` referencia os segmentos com URLs relativas, por isso o mesmo prefixo
 serve a playlist e os `.ts`.)
+
+## WHIP (câmera direto do browser)
+
+O browser publica por WHIP no WebRTC do MediaMTX (`:8889`): a app monta
+`https://media.eliobrostech.site/live/{streamKey}/whip` (ou o valor de
+`NEXT_PUBLIC_LIVE_WHIP_TEMPLATE` na Vercel). O nginx tem de repassar esse
+prefixo ao `:8889`, incluindo o URL de recurso devolvido no `Location`
+(`POST`/`DELETE` no mesmo prefixo):
+
+```nginx
+location /live/ {
+  proxy_pass http://127.0.0.1:8889;
+  proxy_http_version 1.1;
+}
+```
+
+A mídia em si não passa pelo nginx: vai por UDP direto ao MediaMTX.
+Libertar `8889/udp` (e `8889/tcp`) na firewall da VPS e, se os candidatos
+ICE não forem alcançáveis, definir no `mediamtx.yml`:
+
+```yaml
+webrtcAdditionalHosts: [media.eliobrostech.site]
+```
 
 ## Fluxo completo
 

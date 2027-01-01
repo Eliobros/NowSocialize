@@ -9,8 +9,11 @@
 # processo). O MediaMTX só lê o yml no arranque.
 
 # --- Global settings -> Authentication ---
+# A app vive na Vercel (não corre na VPS): o auth tem de apontar para o
+# domínio público. Apontar para 127.0.0.1:3002 bate no socket server e o
+# MediaMTX recusa tudo com "failed to authenticate ... code 404".
 authMethod: http
-authHTTPAddress: http://127.0.0.1:3002/api/live/mtmx-auth
+authHTTPAddress: https://socializenow-rho.vercel.app/api/live/mtmx-auth
 
 # --- Path settings ---
 paths:

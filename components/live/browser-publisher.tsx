@@ -139,9 +139,15 @@ export function BrowserPublisher({ streamKey, onPublished, onStopped }: BrowserP
         headers: { "Content-Type": "application/sdp" },
         body: offer.sdp || "",
       })
-      if (!res.ok) throw new Error(`WHIP ${res.status}`)
+      if (!res.ok) {
+        const detail = await res.text().catch(() => "")
+        throw new Error(`WHIP ${res.status}${detail ? `: ${detail.slice(0, 160)}` : ""}`)
+      }
       const answerSdp = await res.text()
-      resourceRef.current = res.headers.get("Location")
+      // O MediaMTX pode devolver Location relativo — resolver contra o URL
+      // WHIP para o DELETE de paragem ir ao servidor de mídia, não à app.
+      const location = res.headers.get("Location")
+      resourceRef.current = location ? new URL(location, url).toString() : null
       await pc.setRemoteDescription({ type: "answer", sdp: answerSdp })
 
       setState("live")
@@ -152,7 +158,11 @@ export function BrowserPublisher({ streamKey, onPublished, onStopped }: BrowserP
       console.error("WHIP publish error:", err)
       pcRef.current?.close()
       pcRef.current = null
-      setError("Falha ao ligar ao servidor de mídia. Verifica a ligação e tenta de novo.")
+      setError(
+        err instanceof Error && err.message.startsWith("WHIP")
+          ? `Servidor de mídia recusou a publicação (${err.message}).`
+          : "Falha ao ligar ao servidor de mídia. Verifica a ligação e tenta de novo.",
+      )
       setState("error")
     }
   }
