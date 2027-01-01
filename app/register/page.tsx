@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -17,16 +17,58 @@ export default function RegisterPage() {
     name: "",
     username: "",
     email: "",
+    emailCode: "",
     schoolCode: "",
     password: "",
     confirmPassword: "",
   })
+  const [sendingCode, setSendingCode] = useState(false)
+  const [codeSentTo, setCodeSentTo] = useState("")
+  const [resendIn, setResendIn] = useState(0)
+  const [codeInfo, setCodeInfo] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [createdEmail, setCreatedEmail] = useState("")
   const [joinedGroupId, setJoinedGroupId] = useState("")
 
   const router = useRouter()
+
+  useEffect(() => {
+    if (resendIn <= 0) return
+    const t = setTimeout(() => setResendIn((s) => Math.max(0, s - 1)), 1000)
+    return () => clearTimeout(t)
+  }, [resendIn])
+
+  const handleSendCode = async () => {
+    setError("")
+    setCodeInfo("")
+    const email = formData.email.trim()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Informe um e-mail válido para receber o código")
+      return
+    }
+    setSendingCode(true)
+    try {
+      const response = await fetch("/api/auth/register/send-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, name: formData.name }),
+      })
+      const data = await response.json()
+      if (response.ok) {
+        setCodeSentTo(email)
+        setResendIn(typeof data.resendAfterSeconds === "number" ? data.resendAfterSeconds : 60)
+        setCodeInfo(`Código de 6 dígitos enviado para ${email}. Expira em 10 minutos.`)
+      } else {
+        if (typeof data.retryAfterSeconds === "number") setResendIn(data.retryAfterSeconds)
+        setError(data.error || "Erro ao enviar código")
+      }
+    } catch {
+      setError("Erro de conexão. Tente novamente.")
+    } finally {
+      setSendingCode(false)
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -39,6 +81,16 @@ export default function RegisterPage() {
     if (formData.password.length < 6) {
       setError("A senha deve ter pelo menos 6 caracteres")
       return
+    }
+    if (accountType === "personal") {
+      if (!codeSentTo || codeSentTo !== formData.email.trim()) {
+        setError("Envie o código para o seu e-mail e digite-o para concluir o cadastro")
+        return
+      }
+      if (!/^\d{6}$/.test(formData.emailCode.trim())) {
+        setError("Digite o código de 6 dígitos enviado para o seu e-mail")
+        return
+      }
     }
 
     setLoading(true)
@@ -53,6 +105,7 @@ export default function RegisterPage() {
           name: formData.name,
           username: formData.username,
           email: formData.email,
+          emailCode: formData.emailCode,
           schoolCode: formData.schoolCode,
           password: formData.password,
         }),
@@ -185,17 +238,64 @@ export default function RegisterPage() {
             </div>
 
             {accountType === "personal" && (
-              <div className="space-y-2">
-                <Label htmlFor="email">E-mail</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="voce@email.com"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  required
-                />
-              </div>
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="email">E-mail</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="email"
+                      type="email"
+                      placeholder="voce@email.com"
+                      className="flex-1"
+                      value={formData.email}
+                      onChange={(e) => {
+                        const email = e.target.value
+                        setFormData((prev) => ({
+                          ...prev,
+                          email,
+                          emailCode: codeSentTo && email.trim() !== codeSentTo ? "" : prev.emailCode,
+                        }))
+                        if (codeSentTo && email.trim() !== codeSentTo) {
+                          setCodeSentTo("")
+                          setCodeInfo("")
+                        }
+                      }}
+                      required
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleSendCode}
+                      disabled={sendingCode || resendIn > 0}
+                      className="shrink-0 whitespace-nowrap"
+                    >
+                      {sendingCode && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      {resendIn > 0 ? `Reenviar em ${resendIn}s` : codeSentTo ? "Reenviar código" : "Enviar código"}
+                    </Button>
+                  </div>
+                </div>
+
+                {codeSentTo && (
+                  <div className="space-y-2">
+                    <Label htmlFor="emailCode">Código de verificação</Label>
+                    <Input
+                      id="emailCode"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      placeholder="000000"
+                      className="text-center text-lg tracking-[0.5em]"
+                      value={formData.emailCode}
+                      onChange={(e) =>
+                        setFormData({ ...formData, emailCode: e.target.value.replace(/\D/g, "").slice(0, 6) })
+                      }
+                      required
+                    />
+                    {codeInfo && <p className="text-xs text-green-600">{codeInfo}</p>}
+                  </div>
+                )}
+              </>
             )}
 
             {accountType === "school" && (

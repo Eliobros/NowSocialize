@@ -12,7 +12,8 @@
     "test:chat-links": "node --test tests/message-links.test.mjs",
     "test:moderation": "node --test tests/moderation.test.mjs",
     "test:link-preview": "node --test tests/link-preview.test.mjs",
-    "test:e2ee": "node --test tests/e2ee-core.test.mjs tests/e2ee-fingerprint.test.mjs"
+    "test:e2ee": "node --test tests/e2ee-core.test.mjs tests/e2ee-fingerprint.test.mjs",
+    "test:email-verification": "node --test tests/email-verification.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.844.0",

@@ -3,8 +3,7 @@ import bcrypt from "bcryptjs"
 import clientPromise from "@/lib/mongodb"
 import { SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS, signSessionToken } from "@/lib/auth"
 import { isInviteLinkValid } from "@/utils/groupHelpers"
-import { getBaseUrlFromHeaders } from "@/lib/base-url"
-import jwt from "jsonwebtoken"
+import { verifyAndConsumeCode } from "@/lib/email-verification"
 
 const SCHOOL_DOMAIN = process.env.SCHOOL_DOMAIN || "escola-albazine.eliobrostech.site"
 const SCHOOL_ACCESS_CODE = process.env.SCHOOL_ACCESS_CODE || "ALBAZINE2027"
@@ -62,36 +61,9 @@ async function criarEmailEscolarNaVps(nomeCompleto: string, password: string): P
   throw new Error("Limite de tentativas atingido para gerar o e-mail escolar.")
 }
 
-async function enviarEmailVerificacao(request: NextRequest, user: { id: string; email: string; name: string }) {
-  // Mesmo fluxo de /api/send-verification-link (token 24h), nunca bloqueia o registo.
-  try {
-    const brevoApiKey = process.env.BREVO_API_KEY
-    if (!brevoApiKey) return
-    const token = jwt.sign(
-      { userId: user.id, email: user.email },
-      process.env.JWT_SECRET || "supersecretkey",
-      { expiresIn: "24h" },
-    )
-    const verificationLink = `${getBaseUrlFromHeaders(request.headers)}/api/verify-email?token=${token}`
-    await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: { "api-key": brevoApiKey, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        sender: { name: "SocializeNow", email: "eliobrostech@topaziocoin.online" },
-        to: [{ email: user.email, name: user.name || "Utilizador" }],
-        subject: "Verifique seu e-mail - SocializeNow",
-        htmlContent: `<p>Olá, ${user.name}!</p><p>Clique no link abaixo para verificar seu e-mail e concluir o cadastro:</p><p><a href="${verificationLink}">${verificationLink}</a></p><p>O link expira em 24 horas.</p>`,
-        textContent: `Verifique seu e-mail com este link: ${verificationLink} (expira em 24 horas).`,
-      }),
-    })
-  } catch (err) {
-    console.error("Verification email error:", err)
-  }
-}
-
 export async function POST(request: NextRequest) {
   try {
-    const { name, username, password, schoolCode, email, accountType } = await request.json()
+    const { name, username, password, schoolCode, email, accountType, emailCode } = await request.json()
 
     // Tipo "personal" (aba Conta Pessoal): sem código escolar nem e-mail institucional.
     // Clientes antigos sem accountType caem no fluxo escolar apenas se enviarem schoolCode.
@@ -121,22 +93,29 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Este e-mail já está em uso" }, { status: 400 })
       }
 
+      // A conta só é criada com o código de e-mail correto (validado e
+      // consumido aqui no servidor — ver lib/email-verification.ts).
+      if (!emailCode || !/^\d{6}$/.test(String(emailCode).trim())) {
+        return NextResponse.json(
+          { error: "Digite o código de 6 dígitos enviado para o seu e-mail." },
+          { status: 400 },
+        )
+      }
+      const codeCheck = await verifyAndConsumeCode(dbP, cleanEmail, String(emailCode))
+      if (!codeCheck.ok) {
+        return NextResponse.json({ error: codeCheck.error }, { status: codeCheck.status })
+      }
+
       const hashedPassword = await bcrypt.hash(password, 12)
       const result = await usersP.insertOne({
         name: name.trim(),
         email: cleanEmail,
         username: cleanUsernameP,
         password: hashedPassword,
-        userEmailVerified: false,
+        userEmailVerified: true,
         isSchoolEdition: false,
         schoolEdition: false,
         createdAt: new Date(),
-      })
-
-      await enviarEmailVerificacao(request, {
-        id: result.insertedId.toString(),
-        email: cleanEmail,
-        name: name.trim(),
       })
 
       const authToken = signSessionToken({
