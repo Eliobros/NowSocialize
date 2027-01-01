@@ -9,12 +9,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Loader2, MailCheck } from "lucide-react"
+import { GraduationCap, Loader2, MailCheck, User } from "lucide-react"
 
 export default function RegisterPage() {
+  const [accountType, setAccountType] = useState<"personal" | "school">("personal")
   const [formData, setFormData] = useState({
     name: "",
     username: "",
+    email: "",
     schoolCode: "",
     password: "",
     confirmPassword: "",
@@ -47,8 +49,10 @@ export default function RegisterPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          accountType,
           name: formData.name,
           username: formData.username,
+          email: formData.email,
           schoolCode: formData.schoolCode,
           password: formData.password,
         }),
@@ -118,9 +122,37 @@ export default function RegisterPage() {
           <CardTitle className="text-2xl">
             Criar Conta no <span className="text-blue-600">SocializeNow</span>
           </CardTitle>
-          <CardDescription>Edição Escolar — Preencha seus dados para gerar seu acesso</CardDescription>
+          <CardDescription>
+            {accountType === "school"
+              ? "Edição Escolar — Preencha seus dados para gerar seu acesso"
+              : "Conta Pessoal — Crie sua conta grátis em segundos"}
+          </CardDescription>
         </CardHeader>
         <CardContent>
+          <div className="mb-4 grid grid-cols-2 gap-1 rounded-full bg-gray-100 p-1" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={accountType === "personal"}
+              onClick={() => { setAccountType("personal"); setError("") }}
+              className={`flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition ${
+                accountType === "personal" ? "bg-white text-blue-600 shadow-sm" : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              <User className="h-4 w-4" /> Conta Pessoal
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={accountType === "school"}
+              onClick={() => { setAccountType("school"); setError("") }}
+              className={`flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition ${
+                accountType === "school" ? "bg-white text-blue-600 shadow-sm" : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              <GraduationCap className="h-4 w-4" /> Edição Escolar
+            </button>
+          </div>
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
               <Alert variant="destructive">
@@ -152,6 +184,21 @@ export default function RegisterPage() {
               />
             </div>
 
+            {accountType === "personal" && (
+              <div className="space-y-2">
+                <Label htmlFor="email">E-mail</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="voce@email.com"
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  required
+                />
+              </div>
+            )}
+
+            {accountType === "school" && (
             <div className="space-y-2">
               <Label htmlFor="schoolCode" className="leading-tight break-words">Código da Escola ou Turma</Label>
               <Input
@@ -163,6 +210,7 @@ export default function RegisterPage() {
                 required
               />
             </div>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="password">Senha</Label>
@@ -190,7 +238,7 @@ export default function RegisterPage() {
 
             <Button type="submit" className="w-full" disabled={loading}>
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Criar Conta Escolar
+              {accountType === "school" ? "Criar Conta Escolar" : "Criar Conta"}
             </Button>
           </form>
 
