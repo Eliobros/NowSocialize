@@ -31,9 +31,10 @@ interface StreamerPanelProps {
   status: LiveStatus
   onStatusChange: (status: LiveStatus) => void
   initialMethod?: "browser" | "obs" | null
+  onMethodChange?: (method: "browser" | "obs" | null) => void
 }
 
-export function StreamerPanel({ liveId, status, onStatusChange, initialMethod = null }: StreamerPanelProps) {
+export function StreamerPanel({ liveId, status, onStatusChange, initialMethod = null, onMethodChange }: StreamerPanelProps) {
   const [streamKey, setStreamKey] = useState<string | null>(null)
   const [showKey, setShowKey] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -44,6 +45,10 @@ export function StreamerPanel({ liveId, status, onStatusChange, initialMethod = 
   useEffect(() => {
     if (initialMethod) setMethod(initialMethod)
   }, [initialMethod])
+
+  useEffect(() => {
+    onMethodChange?.(method)
+  }, [method, onMethodChange])
 
   useEffect(() => {
     const fetchKey = async () => {

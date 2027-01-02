@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
+import { isBirthdayToday, parseBirthDate } from "@/lib/birthdays"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -70,6 +71,9 @@ export async function GET(
       followingId: targetUserId,
     })
 
+    const showBirthDate = !!targetUser.showBirthDate && !!parseBirthDate(targetUser.birthDate)
+    const isOwnProfile = currentUserId.equals(targetUserId)
+
     const profile = {
       _id: targetUser._id,
       name: targetUser.name,
@@ -84,6 +88,12 @@ export async function GET(
       isFollowing: !!isFollowing,
       isVerified: targetUser.isVerified || false,
       badgeType: targetUser.badgeType || "verificado",
+      createdAt: targetUser.createdAt || targetUser._id.getTimestamp(),
+      birthDate: showBirthDate ? parseBirthDate(targetUser.birthDate) : "",
+      showBirthDate,
+      bioLinkTitle: targetUser.bioLinkTitle || "",
+      bioLinkUrl: targetUser.bioLinkUrl || "",
+      isBirthdayToday: !isOwnProfile && isBirthdayToday(targetUser.birthDate),
     }
 
     return NextResponse.json({ profile })

@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { CheckCircle, Shield, HelpCircle, Loader2, Trash2, UserX, AlertTriangle, Languages } from "lucide-react"
+import { CheckCircle, Shield, HelpCircle, Loader2, Trash2, UserX, AlertTriangle, Languages, Lock } from "lucide-react"
 
 export default function SettingsPage() {
   const [user, setUser] = useState<any>(null)
@@ -41,6 +41,12 @@ export default function SettingsPage() {
   })
   const [preferredLanguage, setPreferredLanguage] = useState("")
   const [savingLanguage, setSavingLanguage] = useState(false)
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  })
+  const [changingPassword, setChangingPassword] = useState(false)
   
   const [verifyForm, setVerifyForm] = useState({
   category: "",
@@ -247,6 +253,48 @@ export default function SettingsPage() {
     }
   }
 
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError("")
+    setSuccess("")
+
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setError("As senhas não coincidem")
+      return
+    }
+    if (passwordForm.newPassword.length < 6) {
+      setError("A nova senha deve ter pelo menos 6 caracteres")
+      return
+    }
+
+    setChangingPassword(true)
+    try {
+      const token = localStorage.getItem("token")
+      const response = await fetch("/api/profile/password", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          currentPassword: passwordForm.currentPassword,
+          newPassword: passwordForm.newPassword,
+        }),
+      })
+      const data = await response.json()
+      if (response.ok) {
+        setSuccess("Senha alterada com sucesso!")
+        setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" })
+      } else {
+        setError(data.error || "Erro ao alterar senha")
+      }
+    } catch {
+      setError("Erro de conexão")
+    } finally {
+      setChangingPassword(false)
+    }
+  }
+
   const handleSaveLanguage = async () => {
     setSavingLanguage(true)
     setError("")
@@ -321,6 +369,10 @@ export default function SettingsPage() {
             <TabsTrigger value="support" className="gap-1.5 text-xs sm:text-sm flex-1 min-w-0">
               <HelpCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 flex-shrink-0" />
               <span className="truncate">Suporte</span>
+            </TabsTrigger>
+            <TabsTrigger value="security" className="gap-1.5 text-xs sm:text-sm flex-1 min-w-0">
+              <Lock className="h-3.5 w-3.5 sm:h-4 sm:w-4 flex-shrink-0" />
+              <span className="truncate">Segurança</span>
             </TabsTrigger>
             <TabsTrigger value="account" className="gap-1.5 text-xs sm:text-sm flex-1 min-w-0">
               <UserX className="h-3.5 w-3.5 sm:h-4 sm:w-4 flex-shrink-0" />
@@ -546,6 +598,59 @@ export default function SettingsPage() {
                     </form>
                   </DialogContent>
                 </Dialog>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="security">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Lock className="h-5 w-5" />
+                  Alterar Senha
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handlePasswordChange} className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="currentPassword">Senha Atual</Label>
+                    <Input
+                      id="currentPassword"
+                      type="password"
+                      value={passwordForm.currentPassword}
+                      onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="newPassword">Nova Senha</Label>
+                    <Input
+                      id="newPassword"
+                      type="password"
+                      value={passwordForm.newPassword}
+                      onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                      placeholder="Mínimo 6 caracteres"
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="confirmPassword">Confirmar Nova Senha</Label>
+                    <Input
+                      id="confirmPassword"
+                      type="password"
+                      value={passwordForm.confirmPassword}
+                      onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                      required
+                    />
+                  </div>
+
+                  <Button type="submit" disabled={changingPassword}>
+                    {changingPassword && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Alterar Senha
+                  </Button>
+                </form>
               </CardContent>
             </Card>
           </TabsContent>

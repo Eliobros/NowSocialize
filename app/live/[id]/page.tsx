@@ -31,11 +31,17 @@ export default function LiveWatchPage() {
   const [joined, setJoined] = useState(false)
   const [joinError, setJoinError] = useState("")
   const [initialMethod, setInitialMethod] = useState<"browser" | "obs" | null>(null)
+  const [streamerMethod, setStreamerMethod] = useState<"browser" | "obs" | null>(null)
 
   useEffect(() => {
     const transmit = new URLSearchParams(window.location.search).get("transmit")
-    if (transmit === "camera") setInitialMethod("browser")
-    else if (transmit === "obs") setInitialMethod("obs")
+    if (transmit === "camera") {
+      setInitialMethod("browser")
+      setStreamerMethod("browser")
+    } else if (transmit === "obs") {
+      setInitialMethod("obs")
+      setStreamerMethod("obs")
+    }
   }, [])
   const [viewersCount, setViewersCount] = useState(0)
   const [messages, setMessages] = useState<LiveChatMessage[]>([])
@@ -277,8 +283,11 @@ export default function LiveWatchPage() {
 
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="flex flex-col gap-4 lg:col-span-2">
-            <LivePlayer status={live.status} hlsUrl={playbackUrl} />
-
+            {/* O dono no modo browser vê a pré-visualização da câmara no painel.
+                No modo OBS vê o player para confirmar que a transmissão está a sair bem. */}
+            {!(isOwner && streamerMethod === "browser") && (
+              <LivePlayer status={live.status} hlsUrl={playbackUrl} />
+            )}
 
             {live.description && (
               <Card>
@@ -293,6 +302,7 @@ export default function LiveWatchPage() {
                 liveId={liveId}
                 status={live.status}
                 initialMethod={initialMethod}
+                onMethodChange={setStreamerMethod}
                 onStatusChange={(status) => {
                   setLive((prev) => (prev ? { ...prev, status } : prev))
                   if (status === "ended") setViewersCount(0)

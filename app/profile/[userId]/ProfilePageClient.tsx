@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation"
 import { Navbar } from "@/components/navbar"
 import { PostCard } from "@/components/post-card"
 import { RichText } from "@/components/RichText"
+import { ProfileMeta } from "@/components/profile-meta"
+import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -27,6 +29,12 @@ interface UserProfile {
   isFollowing?: boolean
   isVerified?: boolean
   badgeType?: string
+  createdAt?: string
+  birthDate?: string
+  showBirthDate?: boolean
+  bioLinkTitle?: string
+  bioLinkUrl?: string
+  isBirthdayToday?: boolean
 }
 
 interface Post {
@@ -51,6 +59,10 @@ export default function ProfilePageClient({ params }: { params: { userId: string
   const [loading, setLoading] = useState(true)
   const [following, setFollowing] = useState(false)
   const [error, setError] = useState("")
+  const [wishText, setWishText] = useState("")
+  const [sendingWish, setSendingWish] = useState(false)
+  const [wishSent, setWishSent] = useState(false)
+  const [wishError, setWishError] = useState("")
   const router = useRouter()
 
   useEffect(() => {
@@ -145,6 +157,38 @@ export default function ProfilePageClient({ params }: { params: { userId: string
     router.push(`/messages?user=${params.userId}`)
   }
 
+  const handleSendWish = async () => {
+    setWishError("")
+    const text = wishText.trim()
+    if (!text) {
+      setWishError("Escreva uma mensagem de parabéns.")
+      return
+    }
+    setSendingWish(true)
+    try {
+      const token = localStorage.getItem("token")
+      const response = await fetch(`/api/profile/${params.userId}/birthday-wish`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ message: text }),
+      })
+      const data = await response.json()
+      if (response.ok) {
+        setWishSent(true)
+        setWishText("")
+      } else {
+        setWishError(data.error || "Erro ao enviar parabéns")
+      }
+    } catch {
+      setWishError("Erro de conexão")
+    } finally {
+      setSendingWish(false)
+    }
+  }
+
   const getInitials = (name: string) => {
     return name
       .split(" ")
@@ -222,6 +266,45 @@ export default function ProfilePageClient({ params }: { params: { userId: string
               <p className="text-sm text-gray-700 dark:text-zinc-300 mt-1.5 max-w-md mx-auto whitespace-pre-line break-words">
                 <RichText text={profile.bio} />
               </p>
+            )}
+
+            <ProfileMeta
+              createdAt={profile.createdAt}
+              birthDate={profile.birthDate}
+              showBirthDate={profile.showBirthDate}
+              bioLinkTitle={profile.bioLinkTitle}
+              bioLinkUrl={profile.bioLinkUrl}
+            />
+
+            {profile.isBirthdayToday && (
+              <div className="mt-3 mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 p-3 text-left">
+                <p className="text-sm font-semibold text-amber-900">🎂 Hoje é o aniversário de {profile.name}!</p>
+                {wishSent ? (
+                  <p className="mt-1 text-xs text-amber-800">Parabéns enviados! 🎉</p>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    <Textarea
+                      value={wishText}
+                      onChange={(e) => setWishText(e.target.value)}
+                      placeholder="Escreva uma mensagem de parabéns..."
+                      rows={2}
+                      maxLength={300}
+                      className="bg-white"
+                    />
+                    {wishError && <p className="text-xs text-red-600">{wishError}</p>}
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={handleSendWish}
+                      disabled={sendingWish || !wishText.trim()}
+                      className="rounded-full"
+                    >
+                      {sendingWish && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                      Desejar feliz aniversário
+                    </Button>
+                  </div>
+                )}
+              </div>
             )}
 
             <div className="flex items-center justify-center gap-6 py-3 text-xs text-gray-600 dark:text-zinc-400">

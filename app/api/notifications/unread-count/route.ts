@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
+import { runDailyBirthdayCheck } from "@/lib/birthdays"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -29,6 +30,13 @@ export async function GET(request: NextRequest) {
     const client = await clientPromise
     const db = client.db("socializenow")
     const notifications = db.collection("notifications")
+
+    // Verificação diária de aniversários (uma vez por dia, na primeira abertura).
+    try {
+      await runDailyBirthdayCheck(db)
+    } catch (error) {
+      console.error("Birthday check error:", error)
+    }
 
     const count = await notifications.countDocuments({
       userId: new ObjectId(user.userId),

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { Navbar } from "@/components/navbar"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Loader2, Bell, Heart, MessageCircle, UserPlus, CheckCheck, Share2, AtSign, Shield } from "lucide-react"
+import { Loader2, Bell, Heart, MessageCircle, UserPlus, CheckCheck, Share2, AtSign, Shield, Gift } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { io } from "socket.io-client"
@@ -12,7 +12,7 @@ import { PushEnableBanner } from "@/components/push-enable-banner"
 
 interface Notification {
   _id: string
-  type: "like" | "comment" | "follow" | "mention" | "share" | "moderation" | "system"
+  type: "like" | "comment" | "follow" | "mention" | "share" | "moderation" | "system" | "birthday" | "birthday_wish"
   message: string
   fullText?: string
   from: {
@@ -154,11 +154,12 @@ export default function NotificationsPage() {
         }
         break
       case "mention":
+      case "birthday":
+      case "birthday_wish":
+      default:
         if (notification.targetUrl) {
           router.push(notification.targetUrl)
         }
-        break
-      default:
         break
     }
   }
@@ -177,6 +178,9 @@ export default function NotificationsPage() {
         return { className: "bg-amber-500", Icon: AtSign, filled: false }
       case "moderation":
         return { className: "bg-blue-600", Icon: Shield, filled: false }
+      case "birthday":
+      case "birthday_wish":
+        return { className: "bg-pink-500", Icon: Gift, filled: false }
       default:
         return { className: "bg-amber-500", Icon: Bell, filled: false }
     }

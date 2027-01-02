@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import jwt from "jsonwebtoken"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/mongodb"
+import { parseBirthDate } from "@/lib/birthdays"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key"
 
@@ -49,6 +50,11 @@ export async function GET(request: NextRequest) {
       isVerified: userProfile.isVerified || false,
       badgeType: userProfile.badgeType || "verificado",
       preferredLanguage: userProfile.preferredLanguage || "",
+      createdAt: userProfile.createdAt || new ObjectId(user.userId).getTimestamp(),
+      birthDate: parseBirthDate(userProfile.birthDate) || "",
+      showBirthDate: !!userProfile.showBirthDate,
+      bioLinkTitle: userProfile.bioLinkTitle || "",
+      bioLinkUrl: userProfile.bioLinkUrl || "",
       postsCount,
     }
 
@@ -66,7 +72,8 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "Token inválido" }, { status: 401 })
     }
 
-    const { name, username, bio, avatar, preferredLanguage } = await request.json()
+    const { name, username, bio, avatar, preferredLanguage, birthDate, showBirthDate, bioLinkTitle, bioLinkUrl } =
+      await request.json()
 
     if (!name) {
       return NextResponse.json({ error: "Nome é obrigatório" }, { status: 400 })
@@ -91,6 +98,18 @@ export async function PUT(request: NextRequest) {
 
     const currentUser = await users.findOne({ _id: userId })
 
+    let cleanBirthDate: string | null | undefined
+    if (birthDate !== undefined) {
+      if (birthDate === null || birthDate === "") {
+        cleanBirthDate = null
+      } else {
+        cleanBirthDate = parseBirthDate(birthDate)
+        if (!cleanBirthDate) {
+          return NextResponse.json({ error: "Data de nascimento inválida." }, { status: 400 })
+        }
+      }
+    }
+
     const updateData: any = {
       name,
       updatedAt: new Date(),
@@ -100,6 +119,38 @@ export async function PUT(request: NextRequest) {
     if (bio !== undefined) updateData.bio = bio
     if (avatar !== undefined) updateData.avatar = avatar
     if (preferredLanguage !== undefined) updateData.preferredLanguage = preferredLanguage
+
+    if (birthDate !== undefined) {
+      updateData.birthDate = cleanBirthDate
+      if (!cleanBirthDate) updateData.showBirthDate = false
+    }
+    if (showBirthDate !== undefined) {
+      const effectiveBirthDate = cleanBirthDate !== undefined ? cleanBirthDate : parseBirthDate(currentUser?.birthDate)
+      updateData.showBirthDate = !!showBirthDate && !!effectiveBirthDate
+    }
+
+    if (bioLinkTitle !== undefined) {
+      updateData.bioLinkTitle = String(bioLinkTitle || "").trim().slice(0, 80)
+    }
+    if (bioLinkUrl !== undefined) {
+      let url = String(bioLinkUrl || "").trim()
+      if (!url) {
+        updateData.bioLinkUrl = ""
+        if (bioLinkTitle === undefined) updateData.bioLinkTitle = ""
+      } else {
+        if (!/^https?:\/\//i.test(url)) url = `https://${url}`
+        try {
+          const parsedUrl = new URL(url)
+          if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+            return NextResponse.json({ error: "O link deve começar por http:// ou https://." }, { status: 400 })
+          }
+          url = parsedUrl.toString()
+        } catch {
+          return NextResponse.json({ error: "Link inválido." }, { status: 400 })
+        }
+        updateData.bioLinkUrl = url
+      }
+    }
 
     await users.updateOne({ _id: userId }, { $set: updateData })
 
